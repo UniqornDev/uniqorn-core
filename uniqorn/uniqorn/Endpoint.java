@@ -11,6 +11,8 @@ import aeonics.data.Data;
 import aeonics.entity.Entity;
 import aeonics.entity.Registry;
 import aeonics.http.HttpException;
+import aeonics.manager.Logger;
+import aeonics.manager.Manager;
 import aeonics.template.Factory;
 import aeonics.template.Item;
 import aeonics.template.Parameter;
@@ -43,7 +45,6 @@ public class Endpoint extends Item<Endpoint.Type>
 			if( api == null ) return false;
 			aeonics.http.Endpoint.Rest.Type e = api.api();
 			if( e == null ) return false;
-			
 			return e.matchesMethod(method) && e.matchesPath(path);
 		}
 		
@@ -123,8 +124,13 @@ public class Endpoint extends Item<Endpoint.Type>
 		public synchronized void updateHead() throws Exception
 		{
 			Entity head = firstRelation("head");
-			if( head != null )
-				updateHead(head.valueOf("code").asString());
+			if( head == null )
+			{
+				Manager.of(Logger.class).config(Endpoint.class, "Cannot update headless endpoint {}", id());
+				return;
+			}
+			Manager.of(Logger.class).config(Endpoint.class, "Recompile endpoint {} with version {}", id(), head.id());
+			updateHead(head.valueOf("code").asString());
 		}
 		
 		/**
@@ -185,12 +191,13 @@ public class Endpoint extends Item<Endpoint.Type>
 		
 		private Api api = null;
 		public Api api() { return api; }
+		public void api(Api api) { this.api = api; }
 		
-		private static final String IMPORTS = "import uniqorn.*; import aeonics.data.*; import aeonics.util.*; import java.util.*; import aeonics.entity.*; "
+		public static final String IMPORTS = "import uniqorn.*; import aeonics.data.*; import aeonics.util.*; import java.util.*; import aeonics.entity.*; "
 			+ "import aeonics.template.*; import aeonics.util.Functions.*; import java.util.concurrent.atomic.*; "
 			+ "import aeonics.entity.security.*; ";
 		
-		private static final List<String> FORBIDDEN = Arrays.asList(
+		public static final List<String> FORBIDDEN = Arrays.asList(
 			"reflect", "Method", "Field", "Constructor", "Modifier", "AccessibleObject", "InvocationHandler", "Proxy", "Class", "ClassLoader", "Unsafe", "ServiceLoader", "Module", "com.sun", "Native", "JNI", "MXBean", "SecurityManager", "Permission", "InitialContext", "JNDI", "RMI", "AccessController", "Instrumentation", "MethodHandle", "jdk",
 			"Runtime", "Shutdown", "ShutdownHook", "ProcessBuilder", "ProcessHandle", "System",
 			"File", "Files", "Path", "Paths", "FileSystem", "RandomAccessFile", "Console", "InputStream", "OutputStream",
@@ -201,7 +208,7 @@ public class Endpoint extends Item<Endpoint.Type>
 			"goto", "invoke", "eval",
 			".jit", "Registry", "Factory", "Manager", ".manager", "Item", "Entity", "Template");
 		
-		private static final Pattern PACKAGE = Pattern.compile("\\bpackage[\\w\\.\\s]*;", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+		public static final Pattern PACKAGE = Pattern.compile("\\bpackage[\\w\\.\\s]*;", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	}
 	
 	protected Class<? extends Endpoint.Type> defaultTarget() { return Endpoint.Type.class; }
