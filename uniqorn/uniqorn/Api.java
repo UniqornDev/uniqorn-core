@@ -545,7 +545,7 @@ public class Api extends Entity
 	 */
 	public static void metrics(String name)
 	{
-		Manager.of(Monitor.class).add("Uniqorn", "Api", Monitor.UNSPECIFIED, name, 0);
+		Manager.of(Monitor.class).add("uniqorn", "custom", Monitor.UNSPECIFIED, name, 0);
 	}
 	
 	/**
@@ -555,7 +555,7 @@ public class Api extends Entity
 	 */
 	public static void metrics(String name, long value)
 	{
-		Manager.of(Monitor.class).add("Uniqorn", "Api", Monitor.UNSPECIFIED, name, value);
+		Manager.of(Monitor.class).add("uniqorn", "custom", Monitor.UNSPECIFIED, name, value);
 	}
 	
 	/**
