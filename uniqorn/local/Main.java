@@ -26,5 +26,6 @@ public class Main extends Plugin
 		Factory.add(new uniqorn.storage.AWS());
 		Factory.add(new uniqorn.database.Mariadb());
 		Factory.add(new uniqorn.database.Pgsql());
+		Factory.add(new uniqorn.database.Sqlite());
 	}
 }
