@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
 import aeonics.data.*;
@@ -42,6 +43,8 @@ public class Api extends Entity
 	private final Set<String> deniedUsers = new HashSet<>();
 	private final AtomicInteger concurrency = new AtomicInteger(-1);
 	private final AtomicInteger active = new AtomicInteger(0);
+	private final ReentrantLock concurrencyLock = new ReentrantLock();
+	private final Condition concurrencyAvailable = concurrencyLock.newCondition();
 	
 	private void securityCheck(Data data, User.Type user)
 	{
@@ -260,13 +263,15 @@ public class Api extends Entity
 			try
 			{
 				State.api.set(api().id());
-				synchronized (this)
+				concurrencyLock.lock();
+				try
 				{
-		            while (concurrency.get() > 0 && active.get() >= concurrency.get())
-		                wait();
-		            active.incrementAndGet();
-		        }
-			
+					while (concurrency.get() > 0 && active.get() >= concurrency.get())
+						concurrencyAvailable.await();
+					active.incrementAndGet();
+				}
+				finally { concurrencyLock.unlock(); }
+
 	            return handler.apply(data, user);
 	        }
 			catch(HttpException he)
@@ -281,11 +286,13 @@ public class Api extends Entity
 			finally
 			{
 				State.api.set(null);
-	            synchronized (this)
-	            {
-	            	active.decrementAndGet();
-	                notifyAll();
-	            }
+				concurrencyLock.lock();
+				try
+				{
+					active.decrementAndGet();
+					concurrencyAvailable.signalAll();
+				}
+				finally { concurrencyLock.unlock(); }
 	        }
 		};
 		
