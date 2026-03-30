@@ -5,7 +5,9 @@ import aeonics.manager.Lifecycle;
 import aeonics.manager.Lifecycle.Phase;
 import aeonics.template.Factory;
 import uniqorn.Endpoint;
-import uniqorn.Version;
+import uniqorn.Router;
+import uniqorn.UniqornGitRepo;
+import uniqorn.UniqornMcp;
 import uniqorn.Workspace;
 
 public class Main extends Plugin
@@ -16,12 +18,14 @@ public class Main extends Plugin
 	{
 		Lifecycle.on(Phase.LOAD, this::onLoad);
 	}
-	
+
 	private void onLoad()
 	{
 		Factory.add(new Workspace());
-		Factory.add(new Version());
 		Factory.add(new Endpoint());
+		Factory.add(new Router());
+		Factory.add(new UniqornGitRepo());
+		Factory.add(new UniqornMcp());
 		Factory.add(new uniqorn.storage.File());
 		Factory.add(new uniqorn.storage.AWS());
 		Factory.add(new uniqorn.database.Mariadb());

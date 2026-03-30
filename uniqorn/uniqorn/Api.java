@@ -10,7 +10,6 @@ import java.util.concurrent.locks.ReentrantLock;
 import aeonics.data.*;
 import aeonics.entity.security.User;
 import aeonics.http.*;
-import aeonics.http.Endpoint;
 import aeonics.manager.Config;
 import aeonics.manager.Executor;
 import aeonics.manager.Logger;
@@ -32,8 +31,8 @@ import aeonics.util.StringUtils;
  */
 public class Api extends Entity
 {
-	private final Endpoint.Rest.Type api;
-	private final Endpoint.Template template;
+	private final aeonics.http.Endpoint.Rest.Type api;
+	private final aeonics.http.Endpoint.Template template;
 	
 	private final Set<String> allowedRoles = new HashSet<>();
 	private final Set<String> allowedGroups = new HashSet<>();
@@ -90,11 +89,11 @@ public class Api extends Entity
 	/**
 	 * @hidden
 	 */
-	public final Endpoint.Rest.Type api() { return api; }
+	public final aeonics.http.Endpoint.Rest.Type api() { return api; }
 	/**
 	 * @hidden
 	 */
-	public final Endpoint.Template apitemplate() { return template; }
+	public final aeonics.http.Endpoint.Template apitemplate() { return template; }
 	
 	/**
 	 * Creates a new API endpoint with the provided path and method
@@ -116,17 +115,17 @@ public class Api extends Entity
 		
 		// set the entity category
 		initialize(StringUtils.toLowerCase(Api.class), StringUtils.toLowerCase(Api.class), null, true);
-		template = new Endpoint.Rest() { }
+		template = new aeonics.http.Endpoint.Rest() { }
 			.template();
-		Factory.of(Endpoint.class).remove(template.type());
+		Factory.of(aeonics.http.Endpoint.class).remove(template.type());
 		
 		api = template.create()
-			.<Endpoint.Rest.Type>cast()
+			.<aeonics.http.Endpoint.Rest.Type>cast()
 			.before(this::securityCheck)
 			.url(path)
 			.method(method);
 		api.internal(false);
-		Registry.of(Endpoint.class).remove(api);
+		Registry.of(aeonics.http.Endpoint.class).remove(api);
 		Registry.add(this);
 	}
 	
@@ -210,7 +209,7 @@ public class Api extends Entity
 		if( !url.startsWith(Manager.of(Config.class).get(Api.class, "prefix").asString()) )
 			throw new HttpException(404);
 		
-		Endpoint.Rest.Type endpoint = Registry.of(Endpoint.class).get(e -> e.matchesMethod(method) && e.matchesPath(url));
+		aeonics.http.Endpoint.Rest.Type endpoint = Registry.of(aeonics.http.Endpoint.class).get(e -> e.matchesMethod(method) && e.matchesPath(url));
 		if( endpoint == null ) throw new HttpException(404);
 		
 		return endpoint.process(new Message(url)
