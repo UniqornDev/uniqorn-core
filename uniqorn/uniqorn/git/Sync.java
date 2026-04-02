@@ -28,7 +28,10 @@ import uniqorn.Workspace;
 public class Sync
 {
 	public static final String src = "/src";
+	public static final String www = "/www";
 	public static final Path srcPath = Paths.get(src);
+	public static final Path wwwPath = Paths.get(www);
+	public static volatile aeonics.entity.Storage.Type appStorage;
 	
 	/**
 	 * Applies the provided changes effectively by publishing, updating or removing uniqorn endpoints.
@@ -51,6 +54,48 @@ public class Sync
 		int error = 0;
 		Single<Integer> ignored = Single.of(0);
 		
+		// handle www static asset files
+		Single<Integer> wwwError = Single.of(0);
+		changes.removeIf(change ->
+		{
+			if( !change.a.startsWith("/www/") ) return false;
+			if( change.a.endsWith("/") ) return true; // skip directories
+
+			// path traversal guard: ensure resolved path stays under /www/
+			Path resolved = wwwPath.relativize(Paths.get(change.a));
+			if( resolved.startsWith("..") )
+			{
+				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Path traversal rejected") + "\n");
+				ignored.a++;
+				return true;
+			}
+			String relativePath = resolved.toString().replace('\\', '/');
+			try
+			{
+				if( change.c == null )
+				{
+					// file removed
+					if( appStorage != null ) appStorage.remove(relativePath);
+					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "removed").put("error", null).put("info", null) + "\n");
+					human.append(change.a + " - removed\n");
+				}
+				else
+				{
+					// file added or modified
+					if( appStorage != null ) appStorage.put(relativePath, change.c);
+					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "extracted").put("error", null).put("info", null) + "\n");
+					human.append(change.a + " - extracted\n");
+				}
+			}
+			catch(Exception e)
+			{
+				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", e.getMessage()).put("info", null) + "\n");
+				human.append(change.a + " - " + Objects.requireNonNullElse(e.getMessage(), "null").replaceAll("\n", " ") + "\n");
+				wwwError.a++;
+			}
+			return true; // remove from further processing
+		});
+
 		changes.removeIf(change ->
 		{
 			// file path must be "/src/[workspace name]/[file name].java"
@@ -247,7 +292,7 @@ public class Sync
 		}
 		
 		long end = System.currentTimeMillis();
-		human.append("Done: created=" + created + " updated=" + updated + " removed=" + deleted + " ignored=" + ignored.a + " error=" + error + " in " + (end-start) + "ms\n");
+		human.append("Done: created=" + created + " updated=" + updated + " removed=" + deleted + " ignored=" + ignored.a + " error=" + (error + wwwError.a) + " in " + (end-start) + "ms\n");
 		human.append("---------------\n");
 		
 		return out.append(human).toString();
