@@ -1,4 +1,4 @@
-package uniqorn;
+package uniqorn.internal;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -7,10 +7,12 @@ import java.util.function.Supplier;
 
 import aeonics.git.Bare;
 import aeonics.git.GitRepo;
+import aeonics.manager.Logger;
+import aeonics.manager.Manager;
 import aeonics.template.Template;
 import aeonics.util.Tuples.Tuple;
+import uniqorn.Api;
 import aeonics.util.Tuples.Triple;
-import uniqorn.git.Sync;
 
 public class UniqornGitRepo extends GitRepo
 {
@@ -114,10 +116,12 @@ public class UniqornGitRepo extends GitRepo
 			Map<String, Tuple<String, String>> refs,
 			Set<Triple<String, byte[], byte[]>> affectedFiles)
 		{
+			Manager.of(Logger.class).log(Logger.FINER, Api.class, "GIT push - {} affected files", affectedFiles.size());
+			
 			Tuple<String, String> main = refs.get("refs/heads/" + branch());
 			if( main == null )
 				return "No changes detected on '" + branch() + "' branch.\nNothing to deploy.";
-			return Sync.apply(affectedFiles);
+			return GitSync.apply(affectedFiles);
 		}
 	}
 

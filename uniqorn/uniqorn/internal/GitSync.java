@@ -1,4 +1,4 @@
-package uniqorn.git;
+package uniqorn.internal;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -25,7 +25,7 @@ import uniqorn.Workspace;
 /**
  * Synchronize files and endpoints
  */
-public class Sync
+public class GitSync
 {
 	public static final String src = "/src";
 	public static final String www = "/www";

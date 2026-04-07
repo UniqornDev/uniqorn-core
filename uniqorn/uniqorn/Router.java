@@ -12,6 +12,7 @@ import aeonics.manager.Logger;
 import aeonics.manager.Manager;
 import aeonics.manager.Monitor;
 import aeonics.util.Tuples.Tuple;
+import uniqorn.internal.Globals;
 
 public class Router extends aeonics.http.Endpoint
 {
@@ -112,13 +113,13 @@ public class Router extends aeonics.http.Endpoint
 			finally
 			{
 				Manager.of(Monitor.class).add(
-					Uniqorn.MONITOR_CATEGORY, 
-					Uniqorn.MONITOR_TYPE_ENDPOINT, 
+					Globals.MONITOR_CATEGORY, 
+					Globals.MONITOR_TYPE_ENDPOINT, 
 					path, 
 					""+code, stop-start);
 				Manager.of(Monitor.class).add(
-					Uniqorn.MONITOR_CATEGORY, 
-					Uniqorn.MONITOR_TYPE_USER, 
+					Globals.MONITOR_CATEGORY, 
+					Globals.MONITOR_TYPE_USER, 
 					user.login(), 
 					""+code, stop-start);
 			}

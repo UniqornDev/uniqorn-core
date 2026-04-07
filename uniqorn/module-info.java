@@ -7,7 +7,7 @@ module uniqorn
 	requires transitive aeonics.mcp;
 
 	exports uniqorn;
-	exports uniqorn.git;
+	exports uniqorn.internal;
 	exports uniqorn.storage;
 	exports uniqorn.database;
 

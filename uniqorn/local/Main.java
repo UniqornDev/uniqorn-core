@@ -6,9 +6,9 @@ import aeonics.manager.Lifecycle.Phase;
 import aeonics.template.Factory;
 import uniqorn.Endpoint;
 import uniqorn.Router;
-import uniqorn.UniqornGitRepo;
-import uniqorn.UniqornMcp;
 import uniqorn.Workspace;
+import uniqorn.internal.UniqornGitRepo;
+import uniqorn.internal.UniqornMcp;
 
 public class Main extends Plugin
 {

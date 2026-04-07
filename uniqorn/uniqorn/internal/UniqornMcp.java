@@ -1,4 +1,4 @@
-package uniqorn;
+package uniqorn.internal;
 
 import java.util.function.Supplier;
 
@@ -8,11 +8,15 @@ import aeonics.entity.Message;
 import aeonics.entity.Registry;
 import aeonics.entity.security.User;
 import aeonics.manager.Config;
+import aeonics.manager.Logger;
 import aeonics.manager.Manager;
 import aeonics.mcp.Mcp;
 import aeonics.template.Parameter;
 import aeonics.template.Template;
 import aeonics.util.Tuples.Tuple;
+import uniqorn.Api;
+import uniqorn.Router;
+import uniqorn.Workspace;
 
 public class UniqornMcp extends Mcp
 {
@@ -65,6 +69,8 @@ public class UniqornMcp extends Mcp
 			if( space <= 0 )
 				throw new Exception("Unknown tool: " + toolName);
 
+			Manager.of(Logger.class).log(Logger.FINE, Api.class, "MCP tool call {} authenticated as {}", toolName, user.login());
+			
 			String method = toolName.substring(0, space);
 			String path = Manager.of(Config.class).get(Api.class, "prefix").asString() + toolName.substring(space + 1);
 
