@@ -209,7 +209,7 @@ public class Api extends Entity
 		if( !url.startsWith(Manager.of(Config.class).get(Api.class, "prefix").asString()) )
 			throw new HttpException(404);
 		
-		aeonics.http.Endpoint.Rest.Type endpoint = Registry.of(aeonics.http.Endpoint.class).get(e -> e.matchesMethod(method) && e.matchesPath(url));
+		aeonics.http.Endpoint.Type endpoint = Registry.of(aeonics.http.Endpoint.class).get(e -> e.matchesMethod(method) && e.matchesPath(url));
 		if( endpoint == null ) throw new HttpException(404);
 		
 		return endpoint.process(new Message(url)
