@@ -29,6 +29,15 @@
   },
   "components": [
     {
+      "type": "platform",
+      "bom-ref": "jre",
+      "name": "Java Runtime Environment",
+      "versionRange": "vers:java/>=11",
+      "description": "Java Runtime Environment, any distribution (OpenJDK, Oracle, etc.)",
+      "scope": "required",
+	  "isExternal": true
+    },
+	{
       "type": "library",
       "bom-ref": "aeonics-core",
       "name": "aeonics-core",
@@ -64,7 +73,7 @@
   "dependencies": [
     {
       "ref": "uniqorn",
-      "dependsOn": [ "aeonics-core", "aeonics-http", "aeonics-git", "aeonics-mcp" ]
+      "dependsOn": [ "jre", "aeonics-core", "aeonics-http", "aeonics-git", "aeonics-mcp" ]
     }
   ]
 }
