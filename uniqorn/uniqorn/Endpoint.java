@@ -159,9 +159,13 @@ public class Endpoint extends Item<Endpoint.Type>
 
 			// ======================
 			// THEN SUBSTITUTE API
+			// carry the previous compiled endpoint id onto the freshly recompiled one
+			String previousApiId = ( api != null && api.api() != null ) ? api.api().id() : null;
 			if( api != null )
 				Registry.of(StringUtils.toLowerCase(Api.class)).remove(api.id());
 			api = Registry.of(StringUtils.toLowerCase(Api.class)).get(id);
+			if( previousApiId != null && api != null && api.api() != null )
+				api.api().id(previousApiId);
 
 			// ======================
 			// THEN CLEANUP THE DYNAMIC
