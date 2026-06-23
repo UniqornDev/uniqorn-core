@@ -42,7 +42,6 @@ public class Api extends Entity
 	private final Set<String> deniedGroups = new HashSet<>();
 	private final Set<String> deniedUsers = new HashSet<>();
 	private final AtomicInteger concurrency = new AtomicInteger(-1);
-	// the longest a request waits for a free concurrency slot, in milliseconds; negative waits indefinitely
 	private final AtomicLong concurrencyWait = new AtomicLong(-1);
 	private final AtomicInteger active = new AtomicInteger(0);
 	private final ReentrantLock concurrencyLock = new ReentrantLock();
