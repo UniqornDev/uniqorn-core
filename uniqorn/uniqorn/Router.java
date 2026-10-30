@@ -53,7 +53,8 @@ public class Router extends aeonics.http.Endpoint
 			long start = System.nanoTime();
 			long stop = start;
 			int code = 200;
-			
+			String route = Globals.MONITOR_NOT_FOUND;
+
 			try
 			{
 				for( Workspace.Type w : Registry.of(Workspace.class) )
@@ -64,16 +65,19 @@ public class Router extends aeonics.http.Endpoint
 					{
 						if( t == null || t.a == null || !t.a.valueOf("enabled").asBool() ) continue;
 						if( !t.a.<uniqorn.Endpoint.Type>cast().matches(method, path.substring(workspacePrefix.length())) ) continue;
-						
+
 						uniqorn.Endpoint.Type e = t.a.cast();
-						if( e.counter().incrementAndGet() > limit )
-							throw new HttpException(429, "Call rate limit exceeded");
-						
 						Api a = e.api();
 						if( a == null ) throw new HttpException(404); // race condition
 						aeonics.http.Endpoint.Rest.Type r = a.api();
 						if( r == null ) throw new HttpException(404); // race condition
-						
+
+						// declared route rather than the requested path, to group path variables under one entry
+						route = r.method() + " " + prefix() + workspacePrefix + r.url();
+
+						if( e.counter().incrementAndGet() > limit )
+							throw new HttpException(429, "Call rate limit exceeded");
+
 						request.content().put("path", path.substring(workspacePrefix.length()));
 						
 						Data response = null;
@@ -114,8 +118,8 @@ public class Router extends aeonics.http.Endpoint
 			{
 				Manager.of(Monitor.class).add(
 					Globals.MONITOR_CATEGORY, 
-					Globals.MONITOR_TYPE_ENDPOINT, 
-					path, 
+					Globals.MONITOR_TYPE_ENDPOINT,
+					route,
 					""+code, stop-start);
 				Manager.of(Monitor.class).add(
 					Globals.MONITOR_CATEGORY, 
