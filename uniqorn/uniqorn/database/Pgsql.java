@@ -18,9 +18,11 @@ public class Pgsql extends Database
 				
 				entity.parameter("driver", "org.postgresql.Driver");
 				entity.parameter("jdbc", "jdbc:postgresql://" + data.asString("host") + ":" + data.asString("port") + "/" + data.asString("database")
-					+ "?tcpKeepAlive=true");
+					+ "?tcpKeepAlive=true"
+					+ (data.asBool("ssl") ? "&sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory" : ""));
 				// tcpKeepAlive=false by default
-				// sslMode=prefer by default
+				// sslmode=prefer by default, verify-full checks the certificate chain and the host name
+				// the default java ssl factory checks the chain against the JVM trust store
 				
 				entity.<Database.Type>cast().refreshPoolSize();
 			});
@@ -40,18 +42,27 @@ public class Pgsql extends Database
 				.summary("Port")
 				.description("The database port.")
 				.format(Parameter.Format.NUMBER)
-				.rule(Parameter.Rule.INTEGER)
+				.rule(Jdbc.PORT)
 				.optional(false))
 			.add(new Parameter("host")
 				.summary("Host")
-				.description("The database host.")
+				.description("The database host: a host name, an IPv4 address or an IPv6 address between brackets.")
 				.format(Parameter.Format.TEXT)
+				.rule(Jdbc.HOST)
 				.optional(false))
 			.add(new Parameter("database")
 				.summary("Database")
-				.description("The name of the database.")
+				.description("The name of the database: letters, digits, '_', '-' and '$'.")
 				.format(Parameter.Format.TEXT)
+				.rule(Jdbc.DATABASE)
 				.optional(false))
+			.add(new Parameter("ssl")
+				.summary("SSL")
+				.description("Whether or not to use a verified TLS connection: the server certificate must be trusted and match the host.")
+				.format(Parameter.Format.BOOLEAN)
+				.rule(Parameter.Rule.BOOLEAN)
+				.optional(false)
+				.defaultValue(false))
 			;
 	}
 }

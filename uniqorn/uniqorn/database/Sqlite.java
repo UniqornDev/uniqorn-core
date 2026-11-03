@@ -16,12 +16,9 @@ public class Sqlite extends Database
 			{
 				data = data.get("parameters");
 				
-				String path = data.asString("path");
-				if( path.indexOf('?') < 0 ) path += "?foreign_keys=on&journal_mode=WAL&synchronous=NORMAL&busy_timeout=5000";
-				
 				entity.parameter("size", 10);
 				entity.parameter("driver", "org.sqlite.JDBC");
-				entity.parameter("jdbc", "jdbc:sqlite:" + path);
+				entity.parameter("jdbc", "jdbc:sqlite:" + data.asString("path") + "?foreign_keys=on&journal_mode=WAL&synchronous=NORMAL&busy_timeout=5000");
 				
 				entity.<Database.Type>cast().refreshPoolSize();
 			});
@@ -40,8 +37,9 @@ public class Sqlite extends Database
 			.removeParameter("jdbc")
 			.add(new Parameter("path")
 				.summary("Path")
-				.description("The absolute path to the database file.")
+				.description("The path to the database file, absolute or relative to the working directory: it may not contain any '?' or control character.")
 				.format(Parameter.Format.TEXT)
+				.rule(Jdbc.PATH)
 				.optional(false))
 			;
 	}
