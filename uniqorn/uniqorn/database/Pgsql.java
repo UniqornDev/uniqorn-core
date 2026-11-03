@@ -58,7 +58,7 @@ public class Pgsql extends Database
 				.optional(false))
 			.add(new Parameter("ssl")
 				.summary("SSL")
-				.description("Whether or not to use a verified TLS connection: the server certificate must be trusted and match the host.")
+				.description("When true, the connection uses TLS and verifies the server certificate: it must be trusted and match the host. When false, TLS is still used if the server offers it, without a certificate check; to use no TLS at all, disable it on the server.")
 				.format(Parameter.Format.BOOLEAN)
 				.rule(Parameter.Rule.BOOLEAN)
 				.optional(false)
