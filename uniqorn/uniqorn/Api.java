@@ -380,14 +380,30 @@ public class Api extends Entity
 	}
 	
 	/**
+	 * Checks the entries of an access rule before they are added: a null list, or a null or blank
+	 * entry, would not name anything and is refused.
+	 * @param entries the entries
+	 * @param kind the kind of entries, for the error message
+	 * @return the entries
+	 * @throws HttpException 422 if the list is null or one of its entries is null or blank
+	 */
+	private static String[] entries(String[] entries, String kind)
+	{
+		if( entries == null ) throw new HttpException(422, "The " + kind + " list is null");
+		for( String entry : entries )
+			if( entry == null || entry.isBlank() ) throw new HttpException(422, "The " + kind + " entry is empty");
+		return entries;
+	}
+	
+	/**
 	 * Allows the specified roles to access this endpoint
 	 * @param role the list of roles
 	 * @return this
+	 * @throws HttpException 422 if the list is null or one of its entries is null or blank
 	 */
 	public Api allowRole(String ...role)
 	{
-		if( role != null && role.length > 0 )
-			Collections.addAll(allowedRoles, role);
+		Collections.addAll(allowedRoles, entries(role, "role"));
 		return this;
 	}
 	
@@ -395,11 +411,11 @@ public class Api extends Entity
 	 * Allows the specified groups to access this endpoint
 	 * @param group the list of groups
 	 * @return this
+	 * @throws HttpException 422 if the list is null or one of its entries is null or blank
 	 */
 	public Api allowGroup(String ...group)
 	{
-		if( group != null && group.length > 0 )
-			Collections.addAll(allowedGroups, group);
+		Collections.addAll(allowedGroups, entries(group, "group"));
 		return this;
 	}
 	
@@ -407,11 +423,11 @@ public class Api extends Entity
 	 * Allows the specified consumer users to access this endpoint
 	 * @param user the list of consumer users
 	 * @return this
+	 * @throws HttpException 422 if the list is null or one of its entries is null or blank
 	 */
 	public Api allowUser(String ...user)
 	{
-		if( user != null && user.length > 0 )
-			Collections.addAll(allowedUsers, user);
+		Collections.addAll(allowedUsers, entries(user, "user"));
 		return this;
 	}
 	
@@ -419,11 +435,11 @@ public class Api extends Entity
 	 * Denies access to this endpoint to the specified roles
 	 * @param role the list of roles
 	 * @return this
+	 * @throws HttpException 422 if the list is null or one of its entries is null or blank
 	 */
 	public Api denyRole(String ...role)
 	{
-		if( role != null && role.length > 0 )
-			Collections.addAll(deniedRoles, role);
+		Collections.addAll(deniedRoles, entries(role, "role"));
 		return this;
 	}
 	
@@ -431,11 +447,11 @@ public class Api extends Entity
 	 * Denies access to this endpoint to the specified groups
 	 * @param group the list of groups
 	 * @return this
+	 * @throws HttpException 422 if the list is null or one of its entries is null or blank
 	 */
 	public Api denyGroup(String ...group)
 	{
-		if( group != null && group.length > 0 )
-			Collections.addAll(deniedGroups, group);
+		Collections.addAll(deniedGroups, entries(group, "group"));
 		return this;
 	}
 	
@@ -443,11 +459,11 @@ public class Api extends Entity
 	 * Denies access to this endpoint to the specified consumer users
 	 * @param user the list of consumer users
 	 * @return this
+	 * @throws HttpException 422 if the list is null or one of its entries is null or blank
 	 */
 	public Api denyUser(String ...user)
 	{
-		if( user != null && user.length > 0 )
-			Collections.addAll(deniedUsers, user);
+		Collections.addAll(deniedUsers, entries(user, "user"));
 		return this;
 	}
 	
