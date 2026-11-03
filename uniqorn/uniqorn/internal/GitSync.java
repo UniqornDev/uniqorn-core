@@ -1,7 +1,6 @@
 package uniqorn.internal;
 
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -29,8 +28,6 @@ public class GitSync
 {
 	public static final String src = "/src";
 	public static final String www = "/www";
-	public static final Path srcPath = Paths.get(src);
-	public static final Path wwwPath = Paths.get(www);
 	public static volatile aeonics.entity.Storage.Type appStorage;
 	
 	/**
@@ -55,46 +52,61 @@ public class GitSync
 		Single<Integer> ignored = Single.of(0);
 		
 		// handle www static asset files
-		Single<Integer> wwwError = Single.of(0);
-		changes.removeIf(change ->
+		for( Iterator<Triple<String, byte[], byte[]>> i = changes.iterator(); i.hasNext(); )
 		{
-			if( !change.a.startsWith("/www/") ) return false;
-			if( change.a.endsWith("/") ) return true; // skip directories
-
-			// path traversal guard: ensure resolved path stays under /www/
-			Path resolved = wwwPath.relativize(Paths.get(change.a));
-			if( resolved.startsWith("..") )
+			Triple<String, byte[], byte[]> change = i.next();
+			if( !change.a.startsWith(www + "/") ) continue;
+			i.remove(); // remove from further processing
+			
+			// the path below www/ is stored as is: it is checked as received, never normalized
+			String relativePath = change.a.substring(www.length() + 1);
+			String invalid = invalidAssetPath(relativePath);
+			if( invalid != null )
 			{
-				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Path traversal rejected") + "\n");
+				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", invalid) + "\n");
 				ignored.a++;
-				return true;
+				continue;
 			}
-			String relativePath = resolved.toString().replace('\\', '/');
+			
 			try
 			{
+				if( appStorage == null ) throw new IllegalStateException("No app storage");
+				
 				if( change.c == null )
 				{
 					// file removed
-					if( appStorage != null ) appStorage.remove(relativePath);
-					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "removed").put("error", null).put("info", null) + "\n");
-					human.append(change.a + " - removed\n");
+					if( !appStorage.containsEntry(relativePath) )
+					{
+						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Nothing to remove") + "\n");
+						ignored.a++;
+					}
+					else
+					{
+						appStorage.remove(relativePath);
+						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "removed").put("error", null).put("info", null) + "\n");
+						human.append(change.a + " - removed\n");
+						deleted++;
+					}
 				}
 				else
 				{
 					// file added or modified
-					if( appStorage != null ) appStorage.put(relativePath, change.c);
-					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "extracted").put("error", null).put("info", null) + "\n");
-					human.append(change.a + " - extracted\n");
+					boolean exists = appStorage.containsEntry(relativePath);
+					appStorage.put(relativePath, change.c);
+					String status = exists ? "updated" : "created";
+					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", status).put("error", null).put("info", null) + "\n");
+					human.append(change.a + " - " + status + "\n");
+					if( exists ) updated++;
+					else created++;
 				}
 			}
 			catch(Exception e)
 			{
 				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", e.getMessage()).put("info", null) + "\n");
 				human.append(change.a + " - " + Objects.requireNonNullElse(e.getMessage(), "null").replaceAll("\n", " ") + "\n");
-				wwwError.a++;
+				error++;
 			}
-			return true; // remove from further processing
-		});
+		}
 
 		changes.removeIf(change ->
 		{
@@ -111,17 +123,23 @@ public class GitSync
 				ignored.a++;
 				return true;
 			}
-			Path resolved = srcPath.relativize(Paths.get(change.a));
-			if( resolved.getNameCount() != 2 )
+			if( hasControlCharacter(change.a) )
+			{
+				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Control characters are not allowed in a path") + "\n");
+				ignored.a++;
+				return true;
+			}
+			// checked as received, never normalized: exactly two segments below src/
+			if( change.a.indexOf('/', src.length() + 1) != change.a.lastIndexOf('/') )
 			{
 				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Not in workspace subfolder") + "\n");
 				ignored.a++;
 				return true;
 			}
-			if( !StringUtils.isComposedOf(resolved.getName(0).toString(), "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") )
+			if( !isWorkspaceName(workspaceOf(change.a)) )
 			{
-				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Invalid workspace name. Only alphanumeric and '-_.' is allowed") + "\n");
-				human.append(change.a + " - Invalid workspace name. Only alphanumeric and '-_.' is allowed\n");
+				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'") + "\n");
+				human.append(change.a + " - Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'\n");
 				ignored.a++;
 				return true;
 			}
@@ -138,8 +156,7 @@ public class GitSync
 				return e.valueOf("path").asString().equals(change.a);
 			});
 			
-			Path resolved = srcPath.relativize(Paths.get(change.a));
-			Workspace.Type workspace = Registry.of(Workspace.class).get(resolved.getName(0).toString());
+			Workspace.Type workspace = Registry.of(Workspace.class).get(workspaceOf(change.a));
 			
 			String oldUrl = null;
 			if( endpoint != null )
@@ -221,23 +238,23 @@ public class GitSync
 			if( change.b != null ) continue; // file created
 			
 			// create workspace if needed
-			Path resolved = srcPath.relativize(Paths.get(change.a));
-			Workspace.Type workspace = Registry.of(Workspace.class).get(resolved.getName(0).toString());
+			String name = workspaceOf(change.a);
+			Workspace.Type workspace = Registry.of(Workspace.class).get(name);
 			if( workspace == null )
 			{
 				synchronized(Workspace.class)
 				{
 					if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
 					{
-						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", "Maximum number of workspaces reached").put("info", "Could not create workspace " + resolved.getName(0).toString()) + "\n");
+						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", "Maximum number of workspaces reached").put("info", "Could not create workspace " + name) + "\n");
 						human.append(change.a + " - Maximum number of workspaces reached\n");
 						error++;
 						continue;
 					}
 					
 					workspace = Factory.of(Workspace.class).get(Workspace.class).create()
-						.name(resolved.getName(0).toString())
-						.parameter("prefix", "/" + resolved.getName(0).toString());
+						.name(name)
+						.parameter("prefix", "/" + name);
 				}
 			}
 			
@@ -292,7 +309,7 @@ public class GitSync
 		}
 		
 		long end = System.currentTimeMillis();
-		human.append("Done: created=" + created + " updated=" + updated + " removed=" + deleted + " ignored=" + ignored.a + " error=" + (error + wwwError.a) + " in " + (end-start) + "ms\n");
+		human.append("Done: created=" + created + " updated=" + updated + " removed=" + deleted + " ignored=" + ignored.a + " error=" + error + " in " + (end-start) + "ms\n");
 		human.append("---------------\n");
 		
 		return out.append(human).toString();
@@ -333,7 +350,7 @@ public class GitSync
 			{
 				synchronized(Workspace.class)
 				{
-					if( !StringUtils.isComposedOf(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") )
+					if( !isWorkspaceName(name) )
 						break;
 					
 					if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
@@ -350,11 +367,10 @@ public class GitSync
 		for( String path : all )
 		{
 			if( !path.startsWith(src + "/") || !path.endsWith(".java") ) continue;
-			Path p = Paths.get(path);
-			if( p.getNameCount() != 3 ) continue;
+			if( path.indexOf('/', src.length() + 1) != path.lastIndexOf('/') || hasControlCharacter(path) ) continue;
 			if( Registry.of(Endpoint.class).get(e -> e.valueOf("path").asString().equals(path)) != null ) continue;
 			
-			Workspace.Type workspace = Registry.of(Workspace.class).get(p.getName(1).toString());
+			Workspace.Type workspace = Registry.of(Workspace.class).get(workspaceOf(path));
 			if( workspace == null ) continue; // the workspace limit was reached
 			
 			synchronized(Endpoint.class)
@@ -386,5 +402,73 @@ public class GitSync
 				}
 			}
 		}
+	}
+	
+	/**
+	 * Returns the workspace name of a path of the form <code>/src/{workspace}/{name}</code>.
+	 * @param path the repository path, with exactly two segments below the src folder
+	 * @return the workspace segment, as received
+	 */
+	private static String workspaceOf(String path)
+	{
+		return path.substring(src.length() + 1, path.lastIndexOf('/'));
+	}
+	
+	/**
+	 * Checks that a workspace name is a plain folder name: alphanumeric and '-_.' only,
+	 * not empty, and neither '.' nor '..'. This is the single rule for every workspace name,
+	 * whether it comes from a push or from the management API.
+	 * @param name the workspace name
+	 * @return true if the name is valid
+	 */
+	public static boolean isWorkspaceName(String name)
+	{
+		return name != null && !name.isEmpty() && !name.equals(".") && !name.equals("..")
+			&& StringUtils.isComposedOf(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.");
+	}
+	
+	/**
+	 * Checks a path below the www folder as received, before any normalization, so that it names
+	 * exactly the file it is stored as. A directory entry, a control character or a backslash
+	 * anywhere, and an empty, '.' or '..' segment (even one that stays inside the www folder)
+	 * are refused.
+	 * @param path the path relative to the www folder
+	 * @return the reason of the refusal, or null if the path is valid
+	 */
+	private static String invalidAssetPath(String path)
+	{
+		if( path.isEmpty() || path.endsWith("/") ) return "Directory entries are not extracted";
+		if( hasControlCharacter(path) ) return "Control characters are not allowed in a path";
+		if( path.indexOf('\\') >= 0 ) return "Backslash is not allowed in a path";
+		for( String segment : path.split("/", -1) )
+			if( segment.isEmpty() || segment.equals(".") || segment.equals("..") ) return "Empty, '.' and '..' path segments are not allowed";
+		return null;
+	}
+	
+	/**
+	 * Returns the app storage path of a repository file of the www folder. This is the single rule
+	 * for every extraction of static assets, on push as well as when the whole folder is extracted
+	 * again from the repository.
+	 * @param path the repository path
+	 * @return the path relative to the www folder, or null if the file is not under the www folder
+	 * 	or its path is refused
+	 */
+	public static String assetPath(String path)
+	{
+		if( path == null || !path.startsWith(www + "/") ) return null;
+		String relative = path.substring(www.length() + 1);
+		return invalidAssetPath(relative) == null ? relative : null;
+	}
+	
+	/**
+	 * Checks whether a path contains a control character.
+	 * @param path the path
+	 * @return true if any character of the path is a control character
+	 */
+	private static boolean hasControlCharacter(String path)
+	{
+		for( int i = 0; i < path.length(); i++ )
+			if( Character.isISOControl(path.charAt(i)) ) return true;
+		return false;
 	}
 }

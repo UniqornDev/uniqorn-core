@@ -18,9 +18,9 @@ public class Mariadb extends Database
 				
 				entity.parameter("driver", "org.mariadb.jdbc.Driver");
 				entity.parameter("jdbc", "jdbc:mariadb://" + data.asString("host") + ":" + data.asString("port") + "/" + data.asString("database")
-					+ (data.asBool("ssl") ? "?sslMode=trust" : ""));
+					+ (data.asBool("ssl") ? "?sslMode=verify-full" : ""));
 				// tcpKeepAlive=true by default
-				// sslMode=disable by default
+				// sslMode=disable by default, verify-full checks the certificate chain and the host name
 				
 				entity.<Database.Type>cast().refreshPoolSize();
 			});
@@ -40,21 +40,23 @@ public class Mariadb extends Database
 				.summary("Port")
 				.description("The database port.")
 				.format(Parameter.Format.NUMBER)
-				.rule(Parameter.Rule.INTEGER)
+				.rule(Jdbc.PORT)
 				.optional(false))
 			.add(new Parameter("host")
 				.summary("Host")
-				.description("The database host.")
+				.description("The database host: a host name, an IPv4 address or an IPv6 address between brackets.")
 				.format(Parameter.Format.TEXT)
+				.rule(Jdbc.HOST)
 				.optional(false))
 			.add(new Parameter("database")
 				.summary("Database")
-				.description("The name of the database.")
+				.description("The name of the database: letters, digits, '_', '-' and '$'.")
 				.format(Parameter.Format.TEXT)
+				.rule(Jdbc.DATABASE)
 				.optional(false))
 			.add(new Parameter("ssl")
 				.summary("SSL")
-				.description("Whether or not to use SSL.")
+				.description("Whether or not to use a verified TLS connection: the server certificate must be trusted and match the host.")
 				.format(Parameter.Format.BOOLEAN)
 				.rule(Parameter.Rule.BOOLEAN)
 				.optional(false)
