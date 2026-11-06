@@ -99,6 +99,12 @@ public class Api extends Entity
 	
 	/**
 	 * Creates a new API endpoint with the provided path and method
+	 * <p>
+	 * A path segment written as <code>{name}</code> is a path parameter, received as the <code>name</code>
+	 * parameter once it is declared with {@link #parameter(String)}. The request path is percent-decoded
+	 * before matching, except that an encoded slash and an encoded percent stay encoded as <code>%2F</code>
+	 * and <code>%25</code>, so a path parameter receives them as is: with the path <code>/items/{id}</code>,
+	 * a request to <code>/items/a%2Fb</code> gives the <code>id</code> value <code>a%2Fb</code>.
 	 * @param path the path to the endpoint. The path will be prefixed with the global prefix and workspace prefix.
 	 * @param method the HTTP method
 	 */
