@@ -8,6 +8,7 @@ import aeonics.entity.Message;
 import aeonics.entity.Registry;
 import aeonics.entity.security.User;
 import aeonics.http.HttpException;
+import aeonics.http.HttpResponse;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
 import aeonics.manager.Monitor;
@@ -84,15 +85,8 @@ public class Router extends aeonics.http.Endpoint
 						try
 						{
 							response = r.process(request);
-							if( response.isMap() && response.asBool("isHttpResponse") )
-							{
-								if( response.isEmpty("code") )
-									code = response.isEmpty("body") ? 204 : 200;
-								else
-									code = response.asInt("code");
-							}
-							else
-								code = response.isEmpty() ? 204 : 200;
+							// the recorded status is the one the http router sends
+							code = HttpResponse.status(response);
 							
 							return response;
 						}
