@@ -169,7 +169,9 @@ public class Api extends Entity
 	}
 	
 	/**
-	 * Raises an error with the specified HTTP status code and detailed info from the original error
+	 * Raises an error with the specified HTTP status code caused by an internal error. The cause is logged and the
+	 * response only carries the reason phrase of the code: use {@link #error(int, String)} for a message meant for
+	 * the client
 	 * @param code the HTTP error code
 	 * @param error the root cause error
 	 */
