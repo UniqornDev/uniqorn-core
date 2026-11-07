@@ -251,7 +251,9 @@ public class Api extends Entity
 	 * Set the API processing function.
 	 * <pre>api.process(() -&gt; "OK");</pre>
 	 * @param handler the process function that accepts a JSON object with populated values based on declared {@link #parameter(String)}.
-	 * 		The function should return the endpoint response.
+	 * 		The function should return the endpoint response: a JSON object or list, or a plain value (string, number,
+	 * 		boolean) which is sent as JSON (a string is quoted). Raw content such as a file is returned as a response
+	 * 		object with <code>isHttpResponse</code>, <code>mime</code> and <code>body</code>.
 	 * @return this
 	 */
 	public Api process(Supplier<Object> handler)
