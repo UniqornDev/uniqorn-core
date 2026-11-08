@@ -86,7 +86,7 @@ public class Router extends aeonics.http.Endpoint
 						{
 							response = r.process(request);
 							// the recorded status is the one the endpoint produced, with the status rule of the http router;
-							// a response filter of the http router may still change what is sent, which is platform behaviour
+							// a response filter of the http router may still change what is sent
 							code = HttpResponse.status(response);
 							
 							return response;
