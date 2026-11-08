@@ -123,9 +123,9 @@ public class GitSync
 				ignored.a++;
 				return true;
 			}
-			if( hasControlCharacter(change.a) )
+			if( hasControlOrFormatCharacter(change.a) )
 			{
-				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Control characters are not allowed in a path") + "\n");
+				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Control and format characters are not allowed in a path") + "\n");
 				ignored.a++;
 				return true;
 			}
@@ -367,7 +367,7 @@ public class GitSync
 		for( String path : all )
 		{
 			if( !path.startsWith(src + "/") || !path.endsWith(".java") ) continue;
-			if( path.indexOf('/', src.length() + 1) != path.lastIndexOf('/') || hasControlCharacter(path) ) continue;
+			if( path.indexOf('/', src.length() + 1) != path.lastIndexOf('/') || hasControlOrFormatCharacter(path) ) continue;
 			if( Registry.of(Endpoint.class).get(e -> e.valueOf("path").asString().equals(path)) != null ) continue;
 			
 			Workspace.Type workspace = Registry.of(Workspace.class).get(workspaceOf(path));
@@ -429,7 +429,7 @@ public class GitSync
 	
 	/**
 	 * Checks a path below the www folder as received, before any normalization, so that it names
-	 * exactly the file it is stored as. A directory entry, a control character or a backslash
+	 * exactly the file it is stored as. A directory entry, a control or format character or a backslash
 	 * anywhere, and an empty, '.' or '..' segment (even one that stays inside the www folder)
 	 * are refused.
 	 * @param path the path relative to the www folder
@@ -438,7 +438,7 @@ public class GitSync
 	private static String invalidAssetPath(String path)
 	{
 		if( path.isEmpty() || path.endsWith("/") ) return "Directory entries are not extracted";
-		if( hasControlCharacter(path) ) return "Control characters are not allowed in a path";
+		if( hasControlOrFormatCharacter(path) ) return "Control and format characters are not allowed in a path";
 		if( path.indexOf('\\') >= 0 ) return "Backslash is not allowed in a path";
 		for( String segment : path.split("/", -1) )
 			if( segment.isEmpty() || segment.equals(".") || segment.equals("..") ) return "Empty, '.' and '..' path segments are not allowed";
@@ -461,14 +461,13 @@ public class GitSync
 	}
 	
 	/**
-	 * Checks whether a path contains a control character.
+	 * Checks whether a path contains a control character or an invisible format character (bidirectional override,
+	 * zero-width character), which makes a path display differently from what it is.
 	 * @param path the path
-	 * @return true if any character of the path is a control character
+	 * @return true if any character of the path is a control or format character
 	 */
-	private static boolean hasControlCharacter(String path)
+	private static boolean hasControlOrFormatCharacter(String path)
 	{
-		for( int i = 0; i < path.length(); i++ )
-			if( Character.isISOControl(path.charAt(i)) ) return true;
-		return false;
+		return path.codePoints().anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT);
 	}
 }
