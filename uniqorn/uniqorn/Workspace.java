@@ -38,6 +38,19 @@ public class Workspace extends Item<Workspace.Type>
 	protected Supplier<? extends Workspace.Type> defaultCreator() { return Workspace.Type::new; }
 	protected Class<? extends Workspace> category() { return Workspace.class; }
 
+	/**
+	 * Checks that a workspace name is a plain folder name: alphanumeric and '-_.' only,
+	 * not empty, and neither '.' nor '..'. This is the single rule for every workspace name,
+	 * whether it comes from a push or from the management API, and for the workspace prefix.
+	 * @param name the workspace name
+	 * @return true if the name is valid
+	 */
+	public static boolean isName(String name)
+	{
+		return name != null && !name.isEmpty() && !name.equals(".") && !name.equals("..")
+			&& StringUtils.isComposedOf(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.");
+	}
+
 	@Override
 	public Template<? extends Workspace.Type> template()
 	{
@@ -46,8 +59,10 @@ public class Workspace extends Item<Workspace.Type>
 			.description("A workspace is a named collection of APIs. A workspace may impose a URL prefix to all its APIs.")
 			.add(new Parameter("prefix")
 				.summary("Prefix")
-				.description("Optional url prefix for all endpoints in this workspace.")
+				.description("Optional url prefix for all endpoints in this workspace: empty, or a slash followed by one segment of letters, digits, '-', '_' and '.' (not '.' nor '..'), such as /billing.")
 				.format(Parameter.Format.TEXT)
+				// one leading slash and a single segment: anything else names a path the router never reaches
+				.rule((String value) -> value.isEmpty() || (value.startsWith("/") && isName(value.substring(1))))
 				.optional(true)
 				.max(50)
 				.defaultValue(""))
