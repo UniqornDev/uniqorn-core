@@ -35,13 +35,10 @@ public class UniqornMcp extends Mcp
 			{
 				for( Tuple<Entity, Data> e : w.relations("endpoints") )
 				{
-					if( e.a == null || !e.a.valueOf("enabled").asBool() ) continue;
-					uniqorn.Endpoint.Type ep = e.a.cast();
-					Api api = ep.api();
+					Api api = tool(e);
 					if( api == null ) continue;
 					aeonics.http.Endpoint.Rest.Type r = api.api();
 					aeonics.http.Endpoint.Template t = api.apitemplate();
-					if( r == null || t == null ) continue;
 
 					Data parameters = Data.map();
 
@@ -65,6 +62,52 @@ public class UniqornMcp extends Mcp
 			}
 
 			return list;
+		}
+
+		/**
+		 * Tells whether the tool is listed, without building the list: only the endpoints of the workspace the path
+		 * names are compared, by method and declared path.
+		 */
+		@Override
+		public boolean providesTool(String toolName)
+		{
+			int space = toolName.indexOf(' ');
+			if( space <= 0 ) return false;
+			String method = toolName.substring(0, space);
+			String path = toolName.substring(space + 1);
+
+			String prefix = Manager.of(Config.class).get(Api.class, "prefix").asString();
+			if( !path.startsWith(prefix + "/") ) return false;
+			path = path.substring(prefix.length());
+
+			for( Workspace.Type w : Registry.of(Workspace.class) )
+			{
+				String workspacePrefix = w.valueOf("prefix").asString();
+				if( !path.startsWith(workspacePrefix + "/") ) continue;
+				String url = path.substring(workspacePrefix.length());
+
+				for( Tuple<Entity, Data> e : w.relations("endpoints") )
+				{
+					Api api = tool(e);
+					if( api != null && api.api().method().equals(method) && api.api().url().equals(url) )
+						return true;
+				}
+			}
+
+			return false;
+		}
+
+		/**
+		 * The api of an endpoint that is a tool: enabled and compiled.
+		 * @param e the endpoint relation of a workspace
+		 * @return the api, or null if the endpoint is not a tool
+		 */
+		private static Api tool(Tuple<Entity, Data> e)
+		{
+			if( e == null || e.a == null || !e.a.valueOf("enabled").asBool() ) return null;
+			Api api = e.a.<uniqorn.Endpoint.Type>cast().api();
+			if( api == null || api.api() == null || api.apitemplate() == null ) return null;
+			return api;
 		}
 
 		@Override
