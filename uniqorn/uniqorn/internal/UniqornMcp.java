@@ -4,7 +4,6 @@ import java.util.function.Supplier;
 
 import aeonics.data.Data;
 import aeonics.entity.Entity;
-import aeonics.entity.Message;
 import aeonics.entity.Registry;
 import aeonics.entity.security.User;
 import aeonics.manager.Config;
@@ -15,9 +14,13 @@ import aeonics.template.Parameter;
 import aeonics.template.Template;
 import aeonics.util.Tuples.Tuple;
 import uniqorn.Api;
-import uniqorn.Router;
 import uniqorn.Workspace;
 
+/**
+ * Exposes the enabled workspace endpoints as MCP tools. A tool is named after the method and the full path of its
+ * endpoint, API prefix included (<code>GET /upi/hello/world</code>), and calling it is the in-process call
+ * {@link Api#chain(String, String, Data, User.Type)} makes as the calling user.
+ */
 public class UniqornMcp extends Mcp
 {
 	public static class Type extends Mcp.Type
@@ -26,6 +29,7 @@ public class UniqornMcp extends Mcp
 		public Data tools()
 		{
 			Data list = Data.list();
+			String prefix = Manager.of(Config.class).get(Api.class, "prefix").asString();
 
 			for( Workspace.Type w : Registry.of(Workspace.class) )
 			{
@@ -48,7 +52,8 @@ public class UniqornMcp extends Mcp
 					}
 
 					list.add(Data.map()
-						.put("name", r.method() + " " + w.valueOf("prefix").asString() + r.url())
+						// the full path, API prefix included, as an external call and Api.chain use it
+						.put("name", r.method() + " " + prefix + w.valueOf("prefix").asString() + r.url())
 						.put("description", "## Summary: " + t.summary() + "\n## Description: " + t.description() + "\n## Return value: " + t.returns())
 						.put("inputSchema", Data.map()
 							.put("type", "object")
@@ -69,23 +74,10 @@ public class UniqornMcp extends Mcp
 			if( space <= 0 )
 				throw new Exception("Unknown tool: " + toolName);
 
-			Manager.of(Logger.class).log(Logger.FINE, Api.class, "MCP tool call {} authenticated as {}", toolName, user.login());
-			
-			String method = toolName.substring(0, space);
-			String path = Manager.of(Config.class).get(Api.class, "prefix").asString() + toolName.substring(space + 1);
+			Manager.of(Logger.class).log(Logger.FINE, Api.class, "MCP tool call {} authenticated as {}", toolName, user == null ? null : user.login());
 
-			for( aeonics.http.Endpoint.Type e : Registry.of(aeonics.http.Endpoint.class) )
-			{
-				if( e instanceof Router.Type )
-				{
-					return e.process(new Message(toolName)
-						.content(Data.map().put("method", method).put("path", path).put("get", arguments))
-						.user(user == null ? null : user.id())
-					);
-				}
-			}
-
-			throw new Exception("Unknown tool: " + toolName);
+			// the tool name is the method and the full path of the endpoint
+			return Api.chain(toolName.substring(space + 1), toolName.substring(0, space), arguments, user);
 		}
 	}
 
