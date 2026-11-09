@@ -14,7 +14,6 @@ import aeonics.manager.Config;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
 import aeonics.template.Factory;
-import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Single;
 import aeonics.util.Tuples.Triple;
 import uniqorn.Api;
@@ -136,7 +135,7 @@ public class GitSync
 				ignored.a++;
 				return true;
 			}
-			if( !isWorkspaceName(workspaceOf(change.a)) )
+			if( !Workspace.isName(workspaceOf(change.a)) )
 			{
 				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'") + "\n");
 				human.append(change.a + " - Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'\n");
@@ -350,7 +349,7 @@ public class GitSync
 			{
 				synchronized(Workspace.class)
 				{
-					if( !isWorkspaceName(name) )
+					if( !Workspace.isName(name) )
 						break;
 					
 					if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
@@ -412,19 +411,6 @@ public class GitSync
 	private static String workspaceOf(String path)
 	{
 		return path.substring(src.length() + 1, path.lastIndexOf('/'));
-	}
-	
-	/**
-	 * Checks that a workspace name is a plain folder name: alphanumeric and '-_.' only,
-	 * not empty, and neither '.' nor '..'. This is the single rule for every workspace name,
-	 * whether it comes from a push or from the management API.
-	 * @param name the workspace name
-	 * @return true if the name is valid
-	 */
-	public static boolean isWorkspaceName(String name)
-	{
-		return name != null && !name.isEmpty() && !name.equals(".") && !name.equals("..")
-			&& StringUtils.isComposedOf(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.");
 	}
 	
 	/**

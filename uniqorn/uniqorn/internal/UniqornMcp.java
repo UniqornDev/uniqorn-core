@@ -6,6 +6,7 @@ import aeonics.data.Data;
 import aeonics.entity.Entity;
 import aeonics.entity.Registry;
 import aeonics.entity.security.User;
+import aeonics.http.HttpException;
 import aeonics.manager.Config;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
@@ -120,7 +121,44 @@ public class UniqornMcp extends Mcp
 			Manager.of(Logger.class).log(Logger.FINE, Api.class, "MCP tool call {} authenticated as {}", toolName, user == null ? null : user.login());
 
 			// the tool name is the method and the full path of the endpoint
-			return Api.chain(toolName.substring(space + 1), toolName.substring(0, space), arguments, user);
+			return Api.chain(path(toolName.substring(space + 1), arguments), toolName.substring(0, space), arguments, user);
+		}
+
+		/**
+		 * Fills the placeholders of a declared path with the arguments, so that the endpoint extracts them from the
+		 * path as from an external call. A value goes in as the decoded path holds it: an encoded slash and an
+		 * encoded percent stay encoded, so the endpoint receives the value an external call with that value would
+		 * give it.
+		 * @param template the declared path, placeholders included
+		 * @param arguments the tool arguments
+		 * @return the path to call
+		 * @throws HttpException 400 if a placeholder has no value, or an empty one, in the arguments
+		 */
+		private static String path(String template, Data arguments)
+		{
+			StringBuilder path = new StringBuilder();
+			int from = 0;
+			while( true )
+			{
+				int open = template.indexOf('{', from);
+				int close = open < 0 ? -1 : template.indexOf('}', open);
+				if( close < 0 ) break;
+
+				// an empty pair of braces is literal text for the endpoint too
+				if( close == open + 1 )
+				{
+					path.append(template, from, close + 1);
+					from = close + 1;
+					continue;
+				}
+
+				String name = template.substring(open + 1, close);
+				if( arguments.isEmpty(name) )
+					throw new HttpException(400, "Missing path parameter: " + name);
+				path.append(template, from, open).append(arguments.asString(name).replace("%", "%25").replace("/", "%2F"));
+				from = close + 1;
+			}
+			return path.append(template.substring(from)).toString();
 		}
 	}
 
