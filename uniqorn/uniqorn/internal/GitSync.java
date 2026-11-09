@@ -183,7 +183,6 @@ public class GitSync
 				}
 				else
 				{
-					endpoint.internal(false);
 					Registry.of(Endpoint.class).remove(endpoint);
 					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", oldUrl).put("status", "removed").put("error", null).put("info", null) + "\n");
 					deleted++;
@@ -270,7 +269,6 @@ public class GitSync
 						.put("sha", "0")
 						))
 						.name("Git endpoint " + change.a)
-						.internal(true)
 						.<Endpoint.Type>cast();
 					
 					workspace.addRelation("endpoints", endpoint);
@@ -385,7 +383,6 @@ public class GitSync
 						.put("sha", "0")
 						))
 						.name("Git endpoint " + path)
-						.internal(true)
 						.<Endpoint.Type>cast();
 					
 					workspace.addRelation("endpoints", endpoint);

@@ -106,7 +106,6 @@ public class Endpoint extends Item<Endpoint.Type>
 			{
 				// the file does not exist anymore
 				// this endpoint should not exist
-				internal(false);
 				Registry.of(Endpoint.class).remove(this);
 				Manager.of(Logger.class).config(Endpoint.class, "Cannot recompile endpoint {} for {} with missing file. Endpoint removed.", id(), valueOf("path").asString());
 				return;
