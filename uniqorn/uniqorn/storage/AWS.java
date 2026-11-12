@@ -299,6 +299,7 @@ public class AWS extends Storage
 			if( path.endsWith("/") ) throw new IllegalArgumentException("Invalid path");
 			while( path.startsWith("/") ) path = path.substring(1);
 			if( path.isBlank() ) throw new IllegalArgumentException("Invalid path");
+			if( content == null ) content = new byte[0];
 			
 			String method = "PUT";
 			String uri = "/" + encodePath(path);
