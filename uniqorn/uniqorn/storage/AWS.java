@@ -295,7 +295,6 @@ public class AWS extends Storage
 		@Override
 		public void put(String path, byte[] content)
 		{
-			// a null path stores nothing
 			if( path == null ) return;
 			if( path.endsWith("/") ) throw new IllegalArgumentException("Invalid path");
 			while( path.startsWith("/") ) path = path.substring(1);
