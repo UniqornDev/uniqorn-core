@@ -103,7 +103,9 @@ public class Api extends Entity
 	 * A <code>{name}</code> placeholder is a path parameter, received as the <code>name</code> parameter once
 	 * it is declared with {@link #parameter(String)}. It takes one or more characters of a single path segment,
 	 * and the literal text around it must match as written: <code>/user/{id}.json</code> matches
-	 * <code>/user/42.json</code> only. The request path is percent-decoded
+	 * <code>/user/42.json</code> only. A name is made of letters, digits and <code>_</code> and is declared once,
+	 * a path segment holds at most one placeholder, and a brace only opens or closes a placeholder: a path that
+	 * breaks these rules is refused. The request path is percent-decoded
 	 * before matching, except that an encoded slash and an encoded percent stay encoded as <code>%2F</code>
 	 * and <code>%25</code>, so a path parameter receives them as is: with the path <code>/items/{id}</code>,
 	 * a request to <code>/items/a%2Fb</code> gives the <code>id</code> value <code>a%2Fb</code>.
@@ -131,9 +133,16 @@ public class Api extends Entity
 		
 		api = template.create()
 			.<aeonics.http.Endpoint.Rest.Type>cast()
-			.before(this::securityCheck)
-			.url(path)
-			.method(method);
+			.before(this::securityCheck);
+		try { api.url(path); }
+		catch(IllegalArgumentException e)
+		{
+			// the created endpoint is not kept: it is internal until then, and an internal entity is not removed
+			api.internal(false);
+			Registry.of(aeonics.http.Endpoint.class).remove(api);
+			throw new HttpException(422, e.getMessage());
+		}
+		api.method(method);
 		api.internal(false);
 		Registry.of(aeonics.http.Endpoint.class).remove(api);
 		Registry.add(this);
