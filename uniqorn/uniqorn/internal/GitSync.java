@@ -375,7 +375,8 @@ public class GitSync
 	
 	/**
 	 * Returns the reason of a deploy failure as the push report shows it: the message of the error a failed
-	 * compilation or a refused code carries, whatever its status code, else the message of the failure
+	 * compilation or a refused code carries, whatever its status code, else the message of the failure, which is
+	 * the HTTP reason phrase for an error without a message
 	 * @param e the failure
 	 * @return the reason, never null
 	 */
@@ -386,7 +387,8 @@ public class GitSync
 			Data data = ((HttpException) e).data;
 			if( data != null && data.isMap() && data.isMap("error") && !data.get("error").isEmpty("message") )
 				return data.get("error").asString("message");
-			if( data != null && !data.isEmpty() ) return data.asString();
+			// a body that is not an error map is all there is to show
+			if( data != null && !data.isEmpty() && !data.isMap("error") ) return data.asString();
 		}
 		return Objects.requireNonNullElse(e.getMessage(), e.getClass().getName());
 	}
