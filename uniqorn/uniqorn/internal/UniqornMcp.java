@@ -140,17 +140,10 @@ public class UniqornMcp extends Mcp
 			int from = 0;
 			while( true )
 			{
+				// a declared path is a valid url template: every brace opens or closes a placeholder
 				int open = template.indexOf('{', from);
 				int close = open < 0 ? -1 : template.indexOf('}', open);
 				if( close < 0 ) break;
-
-				// an empty pair of braces is literal text for the endpoint too
-				if( close == open + 1 )
-				{
-					path.append(template, from, close + 1);
-					from = close + 1;
-					continue;
-				}
 
 				String name = template.substring(open + 1, close);
 				if( arguments.isEmpty(name) )

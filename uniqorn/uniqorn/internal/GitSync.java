@@ -205,25 +205,12 @@ public class GitSync
 						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", newUrl).put("status", "updated").put("error", null).put("info", null) + "\n");
 						updated++;
 					}
-					catch(HttpException he)
-					{
-						if( he.code == 422 && he.data != null && he.data.isMap() && he.data.isMap("error") && !he.data.get("error").isEmpty("message") )
-						{
-							out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", he.data.get("error").asString("message")).put("info", null) + "\n");
-							human.append(change.a + " - " + he.data.get("error").asString("message").replaceAll("\n", " ") + "\n");
-							error++;
-						}
-						else
-						{
-							out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", he.data.asString()).put("info", null) + "\n");
-							human.append(change.a + " - " + he.data.asString().replaceAll("\n", " ") + "\n");
-							error++;
-						}
-					}
 					catch(Exception e)
 					{
-						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", oldUrl).put("status", "error").put("error", e.getMessage()).put("info", "Previous version preserved") + "\n");
-						human.append(change.a + " - " + Objects.requireNonNullElse(e.getMessage(), "null").replaceAll("\n", " ") + "\n");
+						// the head is only updated once the code compiles: the version deployed before, if any, still serves
+						String reason = reason(e);
+						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", oldUrl).put("status", "error").put("error", reason).put("info", oldUrl == null ? null : "Previous version preserved") + "\n");
+						human.append(change.a + " - " + reason.replaceAll("\n", " ") + "\n");
 						error++;
 					}
 				}
@@ -281,25 +268,11 @@ public class GitSync
 					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", newUrl).put("status", "created").put("error", null).put("info", null) + "\n");
 					created++;
 				}
-				catch(HttpException he)
-				{
-					if( he.code == 422 && he.data != null && he.data.isMap() && he.data.isMap("error") && !he.data.get("error").isEmpty("message") )
-					{
-						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", he.data.get("error").asString("message")).put("info", null) + "\n");
-						human.append(change.a + " - " + he.data.get("error").asString("message").replaceAll("\n", " ") + "\n");
-						error++;
-					}
-					else
-					{
-						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", he.data.asString()).put("info", null) + "\n");
-						human.append(change.a + " - " + he.data.asString().replaceAll("\n", " ") + "\n");
-						error++;
-					}
-				}
 				catch(Exception e)
 				{
-					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", e.getMessage()).put("info", null) + "\n");
-					human.append(change.a + " - " + Objects.requireNonNullElse(e.getMessage(), "null").replaceAll("\n", " ") + "\n");
+					String reason = reason(e);
+					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", reason).put("info", null) + "\n");
+					human.append(change.a + " - " + reason.replaceAll("\n", " ") + "\n");
 					error++;
 				}
 			}
@@ -390,7 +363,7 @@ public class GitSync
 				}
 				catch(HttpException ex)
 				{
-					Manager.of(Logger.class).warning(Endpoint.class, "Recompile of {} failed with {}", path, ex.data);
+					Manager.of(Logger.class).warning(Endpoint.class, "Recompile of {} failed with {}", path, reason(ex));
 				}
 				catch(Exception e)
 				{
@@ -398,6 +371,26 @@ public class GitSync
 				}
 			}
 		}
+	}
+	
+	/**
+	 * Returns the reason of a deploy failure as the push report shows it: the message of the error a failed
+	 * compilation or a refused code carries, whatever its status code, else the message of the failure, which is
+	 * the HTTP reason phrase for an error without a message
+	 * @param e the failure
+	 * @return the reason, never null
+	 */
+	private static String reason(Exception e)
+	{
+		if( e instanceof HttpException )
+		{
+			Data data = ((HttpException) e).data;
+			if( data != null && data.isMap() && data.isMap("error") && !data.get("error").isEmpty("message") )
+				return data.get("error").asString("message");
+			// a body that is not an error map is all there is to show
+			if( data != null && !data.isEmpty() && !data.isMap("error") ) return data.asString();
+		}
+		return Objects.requireNonNullElse(e.getMessage(), e.getClass().getName());
 	}
 	
 	/**
