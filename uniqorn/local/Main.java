@@ -25,6 +25,9 @@ public class Main extends Plugin
 
 	private void onLoad()
 	{
+		// imports the UNIQORN_ configuration at load, before the snapshot restore, as the AEONICS_ one is
+		Manager.of(Config.class).importEnvironment("UNIQORN_");
+		
 		Factory.add(new Workspace());
 		Factory.add(new Endpoint());
 		Factory.add(new Router());
