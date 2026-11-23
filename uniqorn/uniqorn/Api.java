@@ -54,11 +54,11 @@ public class Api extends Entity
 		boolean allowed = false;
 		
 		for( String u : deniedUsers )
-			if( u != null && !u.isBlank() && (user.id().equalsIgnoreCase(u) || user.name().equalsIgnoreCase(u) || user.login().equalsIgnoreCase(u)) )
+			if( u != null && !u.isBlank() && (user.id().equals(u) || user.name().equalsIgnoreCase(u)) )
 				throw new HttpException(403, "Access denied");
 		
 		for( String u : allowedUsers )
-			if( u != null && !u.isBlank() && (user.id().equalsIgnoreCase(u) || user.name().equalsIgnoreCase(u) || user.login().equalsIgnoreCase(u)) )
+			if( u != null && !u.isBlank() && (user.id().equals(u) || user.name().equalsIgnoreCase(u)) )
 				allowed = true;
 		
 		for( String role : deniedRoles )
@@ -441,7 +441,8 @@ public class Api extends Entity
 	}
 	
 	/**
-	 * Allows the specified consumer users to access this endpoint
+	 * Allows the specified consumer users to access this endpoint.
+	 * A user is given by its id, or by its name (its login) in any letter case, never by its display name.
 	 * @param user the list of consumer users
 	 * @return this
 	 * @throws HttpException 422 if the list is null or one of its entries is null or blank
@@ -477,7 +478,8 @@ public class Api extends Entity
 	}
 	
 	/**
-	 * Denies access to this endpoint to the specified consumer users
+	 * Denies access to this endpoint to the specified consumer users.
+	 * A user is given by its id, or by its name (its login) in any letter case, never by its display name.
 	 * @param user the list of consumer users
 	 * @return this
 	 * @throws HttpException 422 if the list is null or one of its entries is null or blank

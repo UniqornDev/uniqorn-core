@@ -49,7 +49,7 @@ public class Router extends aeonics.http.Endpoint
 				prefix(),
 				path,
 				request.connection() == null ? "0.0.0.0" : request.connection().clientIp(),
-				user.login());
+				user.name());
 			
 			long start = System.nanoTime();
 			long stop = start;
@@ -119,7 +119,7 @@ public class Router extends aeonics.http.Endpoint
 				Manager.of(Monitor.class).add(
 					Globals.MONITOR_CATEGORY, 
 					Globals.MONITOR_TYPE_USER, 
-					user.login(), 
+					user.name(), 
 					""+code, stop-start);
 			}
 		}
