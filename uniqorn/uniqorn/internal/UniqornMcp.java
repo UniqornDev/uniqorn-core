@@ -118,7 +118,7 @@ public class UniqornMcp extends Mcp
 			if( space <= 0 )
 				throw new Exception("Unknown tool: " + toolName);
 
-			Manager.of(Logger.class).log(Logger.FINE, Api.class, "MCP tool call {} authenticated as {}", toolName, user == null ? null : user.login());
+			Manager.of(Logger.class).log(Logger.FINE, Api.class, "MCP tool call {} authenticated as {}", toolName, user == null ? null : user.name());
 
 			// the tool name is the method and the full path of the endpoint
 			return Api.chain(path(toolName.substring(space + 1), arguments), toolName.substring(0, space), arguments, user);
