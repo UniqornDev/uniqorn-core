@@ -36,13 +36,25 @@ public class AWS extends Storage
 	 *
 	 * Security considerations:
 	 * - Assumes AWS is a trusted endpoint; returned XML is considered well-formed and benign.
-	 * - Object keys (paths) may contain any character, including path traversal patterns or markup-like strings.
-	 *   These are valid in S3 but must be carefully handled when rendering in UI or passing to file systems.
-	 *
-	 * Valid path includes: "/foo/bar/.././//&lt;script&gt;hack();"
+	 * - Object keys (paths) are normalized as every storage path is ({@link Storage#normalize(String)}): dot segments
+	 *   are resolved, backslashes are separators, and a control or format character is refused. A trailing '/' names
+	 *   a folder prefix and is kept. Markup-like keys stay valid and must be handled with care when rendered.
 	 */
 	public static class Type extends Storage.Type
 	{
+		/**
+		 * Returns the object key of a storage path: normalized, with the trailing '/' of a folder prefix kept
+		 * @param path the storage path
+		 * @return the object key
+		 * @throws IllegalArgumentException if the path holds a control or a format character
+		 */
+		private static String key(String path)
+		{
+			boolean folder = path.endsWith("/") || path.endsWith("\\");
+			String key = Storage.normalize(path);
+			return folder && !key.isEmpty() ? key + "/" : key;
+		}
+		
 		private static String escapeXml(String s)
 		{
 			return s.replace("&", "&amp;")
@@ -296,9 +308,8 @@ public class AWS extends Storage
 		public void put(String path, byte[] content)
 		{
 			if( path == null ) return;
-			if( path.endsWith("/") ) throw new IllegalArgumentException("Invalid path");
-			while( path.startsWith("/") ) path = path.substring(1);
-			if( path.isBlank() ) throw new IllegalArgumentException("Invalid path");
+			path = key(path);
+			if( path.isEmpty() || path.endsWith("/") ) throw new IllegalArgumentException("Invalid path");
 			if( content == null ) content = new byte[0];
 			
 			String method = "PUT";
@@ -316,7 +327,7 @@ public class AWS extends Storage
 		public byte[] get(String path)
 		{
 			if( path == null ) return null;
-			while( path.startsWith("/") ) path = path.substring(1);
+			path = key(path);
 			if( path.isBlank() ) return null;
 			
 			String method = "GET";
@@ -334,9 +345,9 @@ public class AWS extends Storage
 		@Override
 		public boolean containsEntry(String path)
 		{
-			if( path == null || path.endsWith("/") ) return false;
-			while( path.startsWith("/") ) path = path.substring(1);
-			if( path.isBlank() ) return false;
+			if( path == null ) return false;
+			path = key(path);
+			if( path.isEmpty() || path.endsWith("/") ) return false;
 				
 			String method = "HEAD";
 			String endpoint = "https://" + host();
@@ -361,7 +372,7 @@ public class AWS extends Storage
 		public boolean containsPath(String path)
 		{
 			if( path == null ) return false;
-			while( path.startsWith("/") ) path = path.substring(1);
+			path = key(path);
 			if( path.isBlank() ) return true;
 			
 			String method = "GET";
@@ -388,9 +399,10 @@ public class AWS extends Storage
 		public void remove(String path)
 		{
 			if( path == null ) return;
-			while( path.startsWith("/") ) path = path.substring(1);
+			path = key(path);
 			
-			if( !path.endsWith("/") )
+			// one object, or else a folder prefix, the root included: never a request on the bucket itself
+			if( !path.isEmpty() && !path.endsWith("/") )
 			{
 				String uri = "/" + encodePath(path);
 				Data headers = signedHeaders("DELETE", uri, "", "UNSIGNED-PAYLOAD");
@@ -445,7 +457,7 @@ public class AWS extends Storage
 		public Collection<String> list(String path)
 		{
 			if( path == null ) return Collections.emptyList();
-			while( path.startsWith("/") ) path = path.substring(1);
+			path = key(path);
 			
 			List<String> results = new ArrayList<>();
 
@@ -488,7 +500,7 @@ public class AWS extends Storage
 		public Collection<String> tree(String path)
 		{
 			if( path == null ) return Collections.emptyList();
-			while( path.startsWith("/") ) path = path.substring(1);
+			path = key(path);
 			
 			List<String> results = new ArrayList<>();
 
