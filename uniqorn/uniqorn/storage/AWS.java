@@ -308,9 +308,8 @@ public class AWS extends Storage
 		public void put(String path, byte[] content)
 		{
 			if( path == null ) return;
-			if( path.endsWith("/") ) throw new IllegalArgumentException("Invalid path");
 			path = key(path);
-			if( path.isBlank() ) throw new IllegalArgumentException("Invalid path");
+			if( path.isEmpty() || path.endsWith("/") ) throw new IllegalArgumentException("Invalid path");
 			if( content == null ) content = new byte[0];
 			
 			String method = "PUT";
@@ -346,9 +345,9 @@ public class AWS extends Storage
 		@Override
 		public boolean containsEntry(String path)
 		{
-			if( path == null || path.endsWith("/") ) return false;
+			if( path == null ) return false;
 			path = key(path);
-			if( path.isBlank() ) return false;
+			if( path.isEmpty() || path.endsWith("/") ) return false;
 				
 			String method = "HEAD";
 			String endpoint = "https://" + host();
@@ -402,7 +401,8 @@ public class AWS extends Storage
 			if( path == null ) return;
 			path = key(path);
 			
-			if( !path.endsWith("/") )
+			// one object, or else a folder prefix, the root included: never a request on the bucket itself
+			if( !path.isEmpty() && !path.endsWith("/") )
 			{
 				String uri = "/" + encodePath(path);
 				Data headers = signedHeaders("DELETE", uri, "", "UNSIGNED-PAYLOAD");
