@@ -1,5 +1,6 @@
 package uniqorn.database;
 
+import aeonics.http.HttpResponse;
 import aeonics.util.Functions.Predicate;
 import aeonics.util.StringUtils;
 
@@ -16,15 +17,13 @@ final class Jdbc
 	private static final String LETTERS_DIGITS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 	
 	/**
-	 * A host name or IPv4 address (letters, digits, '.' and '-', not starting with '.' or '-'),
-	 * or an IPv6 address between brackets.
+	 * A host as the http layer checks it ({@link HttpResponse#isHost(String)}): a host name, an IPv4 address or an
+	 * IPv6 address between brackets, without a port (the port is a parameter of its own).
 	 */
 	static final Predicate<String> HOST = (String value) ->
 	{
-		if( value == null || value.isEmpty() ) return false;
-		if( value.startsWith("[") && value.endsWith("]") )
-			return value.length() > 2 && StringUtils.isComposedOf(value.substring(1, value.length() - 1), "0123456789abcdefABCDEF:.");
-		return value.charAt(0) != '.' && value.charAt(0) != '-' && StringUtils.isComposedOf(value, LETTERS_DIGITS + ".-");
+		if( !HttpResponse.isHost(value) ) return false;
+		return value.startsWith("[") ? value.endsWith("]") : value.indexOf(':') < 0;
 	};
 	
 	/**
