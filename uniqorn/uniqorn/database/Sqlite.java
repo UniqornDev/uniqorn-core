@@ -14,14 +14,24 @@ public class Sqlite extends Database
 		{
 			this.onCreate().then((data, entity) ->
 			{
-				data = data.get("parameters");
-				
-				entity.parameter("size", 10);
-				entity.parameter("driver", "org.sqlite.JDBC");
-				entity.parameter("jdbc", "jdbc:sqlite:" + data.asString("path") + "?foreign_keys=on&journal_mode=WAL&synchronous=NORMAL&busy_timeout=5000");
-				
-				entity.<Database.Type>cast().refreshPoolSize();
+				parameter("size", 10);
+				parameter("driver", "org.sqlite.JDBC");
+				jdbc();
+				refreshPoolSize();
 			});
+			this.onUpdate().then((data, entity) ->
+			{
+				jdbc();
+				refreshConnections();
+			});
+		}
+		
+		/**
+		 * Sets the jdbc url from the current parameters
+		 */
+		private void jdbc()
+		{
+			parameter("jdbc", "jdbc:sqlite:" + valueOf("path").asString() + "?foreign_keys=on&journal_mode=WAL&synchronous=NORMAL&busy_timeout=5000");
 		}
 	}
 	
