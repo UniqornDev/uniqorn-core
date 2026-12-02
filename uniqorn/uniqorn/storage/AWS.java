@@ -1,8 +1,6 @@
 package uniqorn.storage;
 
 import aeonics.data.Data;
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.ZoneOffset;
@@ -10,6 +8,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -64,13 +63,66 @@ public class AWS extends Storage
 				.replace("'", "&apos;");
 		}
 		
+		/**
+		 * Decodes the XML entities of a text exactly once: the five predefined entities and the numeric
+		 * character references, decimal ({@code &#13;}) and hexadecimal ({@code &#x0D;}). Anything else is kept as is.
+		 */
 		private static String unescapeXml(String s)
 		{
-			return s.replace("&amp;", "&")
-				.replace("&lt;", "<")
-				.replace("&gt;", ">")
-				.replace("&quot;", "\"")
-				.replace("&apos;", "'");
+			StringBuilder decoded = new StringBuilder(s.length());
+			int i = 0;
+			while( i < s.length() )
+			{
+				// an entity name is short: the ';' is looked for within a few characters only
+				int end = s.charAt(i) == '&' ? s.indexOf(';', i) : -1;
+				String value = end > i && end - i <= 12 ? entity(s.substring(i + 1, end)) : null;
+				if( value == null )
+				{
+					decoded.append(s.charAt(i));
+					i++;
+				}
+				else
+				{
+					decoded.append(value);
+					i = end + 1;
+				}
+			}
+			return decoded.toString();
+		}
+		
+		/**
+		 * Returns the text of an XML entity given by its name (without {@code &} and {@code ;})
+		 * @param name the entity name
+		 * @return the text, or null if the name is not a predefined entity nor a valid character reference
+		 */
+		private static String entity(String name)
+		{
+			switch( name )
+			{
+				case "amp": return "&";
+				case "lt": return "<";
+				case "gt": return ">";
+				case "quot": return "\"";
+				case "apos": return "'";
+			}
+			
+			boolean hex = name.startsWith("#x");
+			String digits = hex ? name.substring(2) : name.startsWith("#") ? name.substring(1) : "";
+			if( digits.isEmpty() ) return null;
+			
+			// ASCII digits only, the value computed with a bound so that it never overflows
+			long codePoint = 0;
+			for( char c : digits.toCharArray() )
+			{
+				int digit = c >= '0' && c <= '9' ? c - '0'
+					: hex && c >= 'a' && c <= 'f' ? c - 'a' + 10
+					: hex && c >= 'A' && c <= 'F' ? c - 'A' + 10
+					: -1;
+				if( digit < 0 ) return null;
+				codePoint = codePoint * (hex ? 16 : 10) + digit;
+				if( codePoint > Character.MAX_CODE_POINT ) return null;
+			}
+			return new String(Character.toChars((int) codePoint));
 		}
 		
 		private static List<String> parseKeys(String xml)
@@ -95,28 +147,33 @@ public class AWS extends Storage
 			int index = 0;
 			while ((index = xml.indexOf("<CommonPrefixes>", index)) != -1)
 			{
+				int close = xml.indexOf("</CommonPrefixes>", index);
 				int start = xml.indexOf("<Prefix>", index);
+				if (close == -1) break;
+				index = close + 17; // move past "</CommonPrefixes>"
+				if (start == -1 || start > close) continue;
 				int end = xml.indexOf("</Prefix>", start);
-				if (start == -1 || end == -1) break;
-				String value = xml.substring(start + 8, end); // 8 = length of "<Prefix>"
-				result.add(value);
-				index = end + 9; // move past "</Prefix>"
+				if (end == -1 || end > close) continue;
+				result.add(unescapeXml(xml.substring(start + 8, end))); // 8 = length of "<Prefix>"
 			}
 			return result;
 		}
 		
 		private static String buildQueryString(Data query)
 		{
-			List<String> pairs = new ArrayList<>();
+			List<String[]> pairs = new ArrayList<>();
 			for (Map.Entry<String, Data> e : query.entrySet())
 			{
-				String encodedKey = urlEncode(e.getKey());
 				String value = e.getValue().asString();
-				String encodedValue = value == null ? "" : urlEncode(value);
-				pairs.add(encodedKey + "=" + encodedValue);
+				pairs.add(new String[] { urlEncode(e.getKey()), value == null ? "" : urlEncode(value) });
 			}
-			Collections.sort(pairs); // ASCII sort
-			return String.join("&", pairs);
+			// sorted by encoded name, then value: the encoded text is ASCII so the String order is the code point order
+			pairs.sort((a, b) -> a[0].equals(b[0]) ? a[1].compareTo(b[1]) : a[0].compareTo(b[0]));
+			
+			List<String> joined = new ArrayList<>();
+			for (String[] pair : pairs)
+				joined.add(pair[0] + "=" + pair[1]);
+			return String.join("&", joined);
 		}
 		
 		private static String extractContinuationToken(String xml)
@@ -135,30 +192,29 @@ public class AWS extends Storage
 			DateTimeFormatter amzFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'");
 			return now.format(amzFormatter);
 		}
-
-		private static String getDateStamp()
-		{
-			ZonedDateTime now = ZonedDateTime.now(ZoneOffset.UTC);
-			DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("yyyyMMdd");
-			return now.format(dateFormatter);
-		}
 		
+		/**
+		 * SigV4 UriEncode: the unreserved characters are kept, every other one is encoded as the UTF-8 bytes
+		 * of its code point, each byte as %XY in uppercase hex
+		 */
 		private static String urlEncode(String value)
 		{
 			StringBuilder encoded = new StringBuilder();
-			for (char c : value.toCharArray())
+			for (byte b : value.getBytes(StandardCharsets.UTF_8))
 			{
+				int c = b & 0xFF;
 				if ((c >= 'A' && c <= 'Z') ||
 					(c >= 'a' && c <= 'z') ||
 					(c >= '0' && c <= '9') ||
 					c == '-' || c == '_' || c == '.' || c == '~')
 				{
-					encoded.append(c);
+					encoded.append((char) c);
 				}
 				else
 				{
 					encoded.append('%');
-					encoded.append(String.format("%02X", (int) c));
+					encoded.append(Character.toUpperCase(Character.forDigit(c >>> 4, 16)));
+					encoded.append(Character.toUpperCase(Character.forDigit(c & 0x0F, 16)));
 				}
 			}
 			return encoded.toString();
@@ -166,31 +222,15 @@ public class AWS extends Storage
 		
 		private static String encodePath(String path)
 		{
-			try
+			// AWS requires each path segment to be URI-encoded individually, every slash kept (empty segments included)
+			String[] segments = path.split("/", -1);
+			StringBuilder encoded = new StringBuilder();
+			for (int i = 0; i < segments.length; i++)
 			{
-				// AWS requires each path segment to be URI-encoded individually
-				String[] segments = path.split("/");
-				StringBuilder encoded = new StringBuilder();
-				for (int i = 0; i < segments.length; i++)
-				{
-					if (i > 0) encoded.append("/");
-					encoded.append(URLEncoder.encode(segments[i], "UTF-8")
-						.replace("+", "%20")
-						.replace("*", "%2A")
-						.replace("%7E", "~"));
-				}
-				
-				// Handle trailing slash explicitly
-				if (path.endsWith("/") && !encoded.toString().endsWith("/"))
-				{
-					encoded.append("/");
-				}
-				return encoded.toString();
+				if (i > 0) encoded.append("/");
+				encoded.append(urlEncode(segments[i]));
 			}
-			catch (UnsupportedEncodingException e)
-			{
-				throw new RuntimeException("UTF-8 not supported", e);
-			}
+			return encoded.toString();
 		}
 		
 		private static String canonicalHeadersString(Data headers, String signedHeaders)
@@ -270,8 +310,9 @@ public class AWS extends Storage
 		{
 			String service = "s3";
 			String host = host();
+			// the clock is read once: the scope date is the date of x-amz-date
 			String amzDate = getAmzDate();
-			String dateStamp = getDateStamp();
+			String dateStamp = amzDate.substring(0, 8);
 
 			Data headers = Data.map()
 				.put("host", host)
@@ -304,6 +345,31 @@ public class AWS extends Storage
 			return headers;
 		}
 		
+		/**
+		 * Signs and sends a request: the URI and the query sent are the ones signed
+		 * @param method the http method
+		 * @param uri the canonical URI, already encoded
+		 * @param query the canonical query string, already encoded and sorted
+		 * @param body the request body, or null for none (the payload is then unsigned)
+		 * @param extra additional unsigned headers, or null
+		 * @param timeout the read timeout in milliseconds
+		 * @return the response
+		 */
+		private Data request(String method, String uri, String query, byte[] body, Data extra, int timeout)
+		{
+			Data headers = signedHeaders(method, uri, query, body == null ? "UNSIGNED-PAYLOAD" : hash(body));
+			if( extra != null )
+				for( Map.Entry<String, Data> h : extra.entrySet() )
+					headers.put(h.getKey(), h.getValue());
+			
+			String url = "https://" + host() + uri;
+			if( body == null )
+				return Http.get(url, Data.of(query), headers, method, timeout);
+			
+			if( !query.isEmpty() ) url += "?" + query;
+			return Http.post(url, Data.of(new String(body, StandardCharsets.ISO_8859_1)), headers, method, timeout);
+		}
+		
 		@Override
 		public void put(String path, byte[] content)
 		{
@@ -312,15 +378,7 @@ public class AWS extends Storage
 			if( path.isEmpty() || path.endsWith("/") ) throw new IllegalArgumentException("Invalid path");
 			if( content == null ) content = new byte[0];
 			
-			String method = "PUT";
-			String uri = "/" + encodePath(path);
-			String payloadHash = hash(content);
-
-			Data headers = signedHeaders(method, uri, "", payloadHash);
-			headers.put("Content-Length", String.valueOf(content.length));
-			headers.put("Content-Type", "application/octet-stream");
-
-			Http.post("https://" + host() + uri, Data.of(new String(content, StandardCharsets.ISO_8859_1)), headers, method, 20000);
+			request("PUT", "/" + encodePath(path), "", content, Data.map().put("Content-Type", "application/octet-stream"), 20000);
 		}
 
 		@Override
@@ -330,15 +388,7 @@ public class AWS extends Storage
 			path = key(path);
 			if( path.isBlank() ) return null;
 			
-			String method = "GET";
-			String endpoint = "https://" + host();
-			
-			String canonicalUri = "/" + encodePath(path);
-			String canonicalQueryString = "";
-			
-			Data headers = signedHeaders(method, canonicalUri, canonicalQueryString, "UNSIGNED-PAYLOAD");
-			
-			Data response = Http.get(endpoint + canonicalUri, null, headers, method, 10000);
+			Data response = request("GET", "/" + encodePath(path), "", null, null, 10000);
 			return response.asString().getBytes(StandardCharsets.ISO_8859_1);
 		}
 
@@ -349,15 +399,9 @@ public class AWS extends Storage
 			path = key(path);
 			if( path.isEmpty() || path.endsWith("/") ) return false;
 				
-			String method = "HEAD";
-			String endpoint = "https://" + host();
-			String canonicalUri = "/" + encodePath(path);
-			String canonicalQueryString = "";
-
-			Data headers = signedHeaders(method, canonicalUri, canonicalQueryString, "UNSIGNED-PAYLOAD");
 			try
 			{
-				Http.get(endpoint, null, headers, method, 5000);
+				request("HEAD", "/" + encodePath(path), "", null, null, 5000);
 				return true;
 			}
 			catch(Http.Error he)
@@ -375,17 +419,14 @@ public class AWS extends Storage
 			path = key(path);
 			if( path.isBlank() ) return true;
 			
-			String method = "GET";
 			String prefix = path.endsWith("/") ? path : path + "/";
-			
-			Data queryParams = Data.map().put("prefix", prefix).put("max-keys", "1");
-			String queryString = buildQueryString(queryParams);
-			Data headers = signedHeaders(method, "/", queryString, "UNSIGNED-PAYLOAD");
+			String queryString = buildQueryString(Data.map().put("list-type", "2").put("prefix", prefix).put("max-keys", "1"));
 			
 			try
 			{
-				Data result = Http.get("https://" + host() + "/?" + queryString, null, headers, method, 5000);
-				return result.asString().contains("<Key>" + prefix);
+				String xml = request("GET", "/", queryString, null, null, 5000).asString();
+				// keys are compared decoded: a key holding '&' or '<' is escaped in the listing
+				return parseKeys(xml).stream().anyMatch(k -> k.startsWith(prefix));
 			}
 			catch(Http.Error he)
 			{
@@ -404,9 +445,7 @@ public class AWS extends Storage
 			// one object, or else a folder prefix, the root included: never a request on the bucket itself
 			if( !path.isEmpty() && !path.endsWith("/") )
 			{
-				String uri = "/" + encodePath(path);
-				Data headers = signedHeaders("DELETE", uri, "", "UNSIGNED-PAYLOAD");
-				Http.get("https://" + host() + uri, Data.map(), headers, "DELETE", 5000);
+				request("DELETE", "/" + encodePath(path), "", null, null, 5000);
 				return;
 			}
 			
@@ -420,10 +459,7 @@ public class AWS extends Storage
 				if (continuationToken != null)
 					query.put("continuation-token", continuationToken);
 
-				String queryString = buildQueryString(query);
-				Data headers = signedHeaders("GET", "/", queryString, "UNSIGNED-PAYLOAD");
-				Data response = Http.get("https://" + host() + "/?" + queryString, null, headers, "GET", 10000);
-				String xml = response.asString();
+				String xml = request("GET", "/", buildQueryString(query), null, null, 10000).asString();
 
 				List<String> keys = parseKeys(xml);
 				if (keys.isEmpty()) break;
@@ -438,19 +474,28 @@ public class AWS extends Storage
 		{
 			StringBuilder xml = new StringBuilder();
 			xml.append("<Delete><Quiet>true</Quiet>");
+			boolean any = false;
 			for (String key : keys)
 			{
 				if( key != null && !key.isBlank() )
+				{
 					xml.append("<Object><Key>").append(escapeXml(key)).append("</Key></Object>");
+					any = true;
+				}
 			}
 			xml.append("</Delete>");
+			// S3 refuses a delete request that names no object
+			if( !any ) return;
 
-			String body = xml.toString();
-			String payloadHash = hash(body);
-			Data headers = signedHeaders("POST", "/?delete", "", payloadHash);
-			headers.put("Content-Type", "application/xml");
-
-			Http.post("https://" + host() + "/?delete", Data.of(body), headers, "POST", 10000);
+			byte[] body = xml.toString().getBytes(StandardCharsets.UTF_8);
+			String md5;
+			try { md5 = Base64.getEncoder().encodeToString(MessageDigest.getInstance("MD5").digest(body)); }
+			catch (Exception e) { throw new RuntimeException("Unable to compute MD5 hash", e); }
+			
+			// the delete subresource is the query "delete=" on the bucket root, and S3 requires the body MD5
+			request("POST", "/", "delete=", body, Data.map()
+				.put("Content-Type", "application/xml")
+				.put("Content-MD5", md5), 10000);
 		}
 
 		@Override
@@ -478,10 +523,7 @@ public class AWS extends Storage
 					query.put("continuation-token", continuationToken);
 				}
 				
-				String queryString = buildQueryString(query);
-				Data headers = signedHeaders("GET", "/", queryString, "UNSIGNED-PAYLOAD");
-				Data response = Http.get("https://" + host() + "/?" + queryString, null, headers, "GET", 10000);
-				String xml = response.asString();
+				String xml = request("GET", "/", buildQueryString(query), null, null, 10000).asString();
 
 				List<String> keys = parseKeys(xml);
 				for (String key : keys)
@@ -518,10 +560,7 @@ public class AWS extends Storage
 					query.put("continuation-token", continuationToken);
 				}
 				
-				String queryString = buildQueryString(query);
-				Data headers = signedHeaders("GET", "/", queryString, "UNSIGNED-PAYLOAD");
-				Data response = Http.get("https://" + host() + "/?" + queryString, null, headers, "GET", 10000);
-				String xml = response.asString();
+				String xml = request("GET", "/", buildQueryString(query), null, null, 10000).asString();
 
 				// <CommonPrefixes><Prefix>path/dir1/</Prefix></CommonPrefixes>
 				List<String> dirs = parseCommonPrefixes(xml);
