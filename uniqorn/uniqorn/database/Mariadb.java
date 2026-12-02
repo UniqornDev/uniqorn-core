@@ -14,16 +14,26 @@ public class Mariadb extends Database
 		{
 			this.onCreate().then((data, entity) ->
 			{
-				data = data.get("parameters");
-				
-				entity.parameter("driver", "org.mariadb.jdbc.Driver");
-				entity.parameter("jdbc", "jdbc:mariadb://" + data.asString("host") + ":" + data.asString("port") + "/" + data.asString("database")
-					+ (data.asBool("ssl") ? "?sslMode=verify-full" : ""));
-				// tcpKeepAlive=true by default
-				// sslMode=disable by default, verify-full checks the certificate chain and the host name
-				
-				entity.<Database.Type>cast().refreshPoolSize();
+				parameter("driver", "org.mariadb.jdbc.Driver");
+				jdbc();
+				refreshPoolSize();
 			});
+			this.onUpdate().then((data, entity) ->
+			{
+				jdbc();
+				refreshConnections();
+			});
+		}
+		
+		/**
+		 * Sets the jdbc url from the current parameters
+		 */
+		private void jdbc()
+		{
+			parameter("jdbc", "jdbc:mariadb://" + valueOf("host").asString() + ":" + valueOf("port").asString() + "/" + valueOf("database").asString()
+				+ (valueOf("ssl").asBool() ? "?sslMode=verify-full" : ""));
+			// tcpKeepAlive=true by default
+			// sslMode=disable by default, verify-full checks the certificate chain and the host name
 		}
 	}
 	

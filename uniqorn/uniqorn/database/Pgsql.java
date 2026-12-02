@@ -14,18 +14,28 @@ public class Pgsql extends Database
 		{
 			this.onCreate().then((data, entity) ->
 			{
-				data = data.get("parameters");
-				
-				entity.parameter("driver", "org.postgresql.Driver");
-				entity.parameter("jdbc", "jdbc:postgresql://" + data.asString("host") + ":" + data.asString("port") + "/" + data.asString("database")
-					+ "?tcpKeepAlive=true"
-					+ (data.asBool("ssl") ? "&sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory" : ""));
-				// tcpKeepAlive=false by default
-				// sslmode=prefer by default, verify-full checks the certificate chain and the host name
-				// the default java ssl factory checks the chain against the JVM trust store
-				
-				entity.<Database.Type>cast().refreshPoolSize();
+				parameter("driver", "org.postgresql.Driver");
+				jdbc();
+				refreshPoolSize();
 			});
+			this.onUpdate().then((data, entity) ->
+			{
+				jdbc();
+				refreshConnections();
+			});
+		}
+		
+		/**
+		 * Sets the jdbc url from the current parameters
+		 */
+		private void jdbc()
+		{
+			parameter("jdbc", "jdbc:postgresql://" + valueOf("host").asString() + ":" + valueOf("port").asString() + "/" + valueOf("database").asString()
+				+ "?tcpKeepAlive=true"
+				+ (valueOf("ssl").asBool() ? "&sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory" : ""));
+			// tcpKeepAlive=false by default
+			// sslmode=prefer by default, verify-full checks the certificate chain and the host name
+			// the default java ssl factory checks the chain against the JVM trust store
 		}
 	}
 	
