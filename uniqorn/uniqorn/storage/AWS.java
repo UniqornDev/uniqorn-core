@@ -22,6 +22,7 @@ import aeonics.entity.Storage;
 import aeonics.template.Parameter;
 import aeonics.template.Template;
 import aeonics.util.Http;
+import aeonics.util.StringUtils;
 
 public class AWS extends Storage
 {
@@ -36,7 +37,7 @@ public class AWS extends Storage
 	 * Security considerations:
 	 * - Assumes AWS is a trusted endpoint; returned XML is considered well-formed and benign.
 	 * - Object keys (paths) are normalized as every storage path is ({@link Storage#normalize(String)}): dot segments
-	 *   are resolved, backslashes are separators, and a control or format character is refused. A trailing '/' names
+	 *   are resolved, backslashes are separators, and a character that is not printable text is refused. A trailing '/' names
 	 *   a folder prefix and is kept. Markup-like keys stay valid and must be handled with care when rendered.
 	 */
 	public static class Type extends Storage.Type
@@ -45,7 +46,7 @@ public class AWS extends Storage
 		 * Returns the object key of a storage path: normalized, with the trailing '/' of a folder prefix kept
 		 * @param path the storage path
 		 * @return the object key
-		 * @throws IllegalArgumentException if the path holds a control or a format character
+		 * @throws IllegalArgumentException if the path holds a character that is not printable text
 		 */
 		private static String key(String path)
 		{
@@ -258,7 +259,7 @@ public class AWS extends Storage
 			{
 				MessageDigest digest = MessageDigest.getInstance("SHA-256");
 				byte[] hashed = digest.digest(input);
-				return bytesToHex(hashed);
+				return StringUtils.toHexLower(hashed);
 			}
 			catch (Exception e)
 			{
@@ -288,19 +289,6 @@ public class AWS extends Storage
 			}
 		}
 
-		private static String bytesToHex(byte[] bytes)
-		{
-			char[] hexArray = "0123456789abcdef".toCharArray();
-			char[] hexChars = new char[bytes.length * 2];
-			for (int j = 0; j < bytes.length; j++)
-			{
-				int v = bytes[j] & 0xFF;
-				hexChars[j * 2]	 = hexArray[v >>> 4];
-				hexChars[j * 2 + 1] = hexArray[v & 0x0F];
-			}
-			return new String(hexChars);
-		}
-		
 		private String host()
 		{
 			return valueOf("bucket").asString() + ".s3." + valueOf("region").asString() + ".amazonaws.com";
@@ -335,7 +323,7 @@ public class AWS extends Storage
 								hash(canonicalRequest);
 
 			byte[] signingKey = getSignatureKey(valueOf("secret").asString(), dateStamp, valueOf("region").asString(), service);
-			String signature = bytesToHex(hmac(signingKey, stringToSign));
+			String signature = StringUtils.toHexLower(hmac(signingKey, stringToSign));
 
 			String authorization = "AWS4-HMAC-SHA256 Credential=" + valueOf("key").asString() + "/" + credentialScope +
 								", SignedHeaders=" + signedHeaders +
@@ -386,10 +374,20 @@ public class AWS extends Storage
 		{
 			if( path == null ) return null;
 			path = key(path);
-			if( path.isBlank() ) return null;
+			// only a final entry is read, never a folder prefix
+			if( path.isEmpty() || path.endsWith("/") ) return null;
 			
-			Data response = request("GET", "/" + encodePath(path), "", null, null, 10000);
-			return response.asString().getBytes(StandardCharsets.ISO_8859_1);
+			try
+			{
+				Data response = request("GET", "/" + encodePath(path), "", null, null, 10000);
+				return response.asString().getBytes(StandardCharsets.ISO_8859_1);
+			}
+			catch(Http.Error he)
+			{
+				// S3 is ambiguous about 404 vs 403 so treat both as not found
+				if( he.code == 404 || he.code == 403) return null;
+				else throw he;
+			}
 		}
 
 		@Override

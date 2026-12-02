@@ -117,8 +117,9 @@ public class Api extends Entity
 		if( path == null )
 			throw new HttpException(422, "The api URI is invalid");
 		
-		// normalize the path
-		path = "/" + Storage.normalize(path).replace('\\', '/');
+		// normalize the path, a character the storage paths refuse is refused here too
+		try { path = "/" + Storage.normalize(path).replace('\\', '/'); }
+		catch(IllegalArgumentException e) { throw new HttpException(422, "The api URI is invalid"); }
 		if( path.isBlank() || path.length() <= 1 )
 			throw new HttpException(422, "The api URI is invalid");
 		
