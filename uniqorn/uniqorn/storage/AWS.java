@@ -187,8 +187,8 @@ public class AWS extends Storage
 			List<String[]> pairs = new ArrayList<>();
 			for (Map.Entry<String, Data> e : query.entrySet())
 			{
-				String value = e.getValue().asString();
-				pairs.add(new String[] { urlEncode(e.getKey()), value == null ? "" : urlEncode(value) });
+				// SigV4 UriEncode is the RFC 3986 encoding
+				pairs.add(new String[] { StringUtils.urlEncode(e.getKey()), StringUtils.urlEncode(e.getValue().asString()) });
 			}
 			// sorted by encoded name, then value: the encoded text is ASCII so the String order is the code point order
 			pairs.sort((a, b) -> a[0].equals(b[0]) ? a[1].compareTo(b[1]) : a[0].compareTo(b[0]));
@@ -216,33 +216,6 @@ public class AWS extends Storage
 			return now.format(amzFormatter);
 		}
 		
-		/**
-		 * SigV4 UriEncode: the unreserved characters are kept, every other one is encoded as the UTF-8 bytes
-		 * of its code point, each byte as %XY in uppercase hex
-		 */
-		private static String urlEncode(String value)
-		{
-			StringBuilder encoded = new StringBuilder();
-			for (byte b : value.getBytes(StandardCharsets.UTF_8))
-			{
-				int c = b & 0xFF;
-				if ((c >= 'A' && c <= 'Z') ||
-					(c >= 'a' && c <= 'z') ||
-					(c >= '0' && c <= '9') ||
-					c == '-' || c == '_' || c == '.' || c == '~')
-				{
-					encoded.append((char) c);
-				}
-				else
-				{
-					encoded.append('%');
-					encoded.append(Character.toUpperCase(Character.forDigit(c >>> 4, 16)));
-					encoded.append(Character.toUpperCase(Character.forDigit(c & 0x0F, 16)));
-				}
-			}
-			return encoded.toString();
-		}
-		
 		private static String encodePath(String path)
 		{
 			// AWS requires each path segment to be URI-encoded individually, every slash kept (empty segments included)
@@ -251,7 +224,7 @@ public class AWS extends Storage
 			for (int i = 0; i < segments.length; i++)
 			{
 				if (i > 0) encoded.append("/");
-				encoded.append(urlEncode(segments[i]));
+				encoded.append(StringUtils.urlEncode(segments[i]));
 			}
 			return encoded.toString();
 		}
