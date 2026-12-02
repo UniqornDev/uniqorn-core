@@ -142,6 +142,28 @@ public class AWS extends Storage
 			return keys;
 		}
 		
+		/**
+		 * Returns the keys a multi-object delete failed to delete: the key of each {@code <Error>} element
+		 * @param xml the delete answer
+		 * @return the keys, decoded
+		 */
+		private static List<String> parseErrorKeys(String xml)
+		{
+			List<String> result = new ArrayList<>();
+			int index = 0;
+			while ((index = xml.indexOf("<Error>", index)) != -1)
+			{
+				int close = xml.indexOf("</Error>", index);
+				if (close == -1) break;
+				int start = xml.indexOf("<Key>", index);
+				int end = start == -1 ? -1 : xml.indexOf("</Key>", start);
+				if (start != -1 && end != -1 && end < close)
+					result.add(unescapeXml(xml.substring(start + 5, end))); // 5 = length of "<Key>"
+				index = close + 8; // move past "</Error>"
+			}
+			return result;
+		}
+		
 		private static List<String> parseCommonPrefixes(String xml)
 		{
 			List<String> result = new ArrayList<>();
@@ -379,7 +401,9 @@ public class AWS extends Storage
 			
 			try
 			{
-				Data response = request("GET", "/" + encodePath(path), "", null, null, 10000);
+				// S3 is asked to serve the object as raw bytes, so that the client never decodes it whatever its stored type
+				String query = buildQueryString(Data.map().put("response-content-type", "application/octet-stream"));
+				Data response = request("GET", "/" + encodePath(path), query, null, null, 10000);
 				return response.asString().getBytes(StandardCharsets.ISO_8859_1);
 			}
 			catch(Http.Error he)
@@ -447,6 +471,10 @@ public class AWS extends Storage
 				return;
 			}
 			
+			// every batch is attempted: a key that cannot be deleted does not stop the others, the failure is
+			// reported once all were tried and a new remove retries what is left
+			List<String> failed = new ArrayList<>(); // the first few keys, enough to name them
+			int failures = 0;
 			String continuationToken = null;
 
 			do {
@@ -462,13 +490,25 @@ public class AWS extends Storage
 				List<String> keys = parseKeys(xml);
 				if (keys.isEmpty()) break;
 
-				deleteBatch(keys);
+				for( String key : deleteBatch(keys) )
+				{
+					if( failed.size() < 5 ) failed.add(key);
+					failures++;
+				}
 
 				continuationToken = extractContinuationToken(xml);
 			} while (continuationToken != null);
+			
+			if( failures > 0 )
+				throw new IllegalStateException("Could not delete " + failures + " object(s), among which: " + String.join(", ", failed));
 		}
 		
-		private void deleteBatch(List<String> keys)
+		/**
+		 * Deletes objects in one request
+		 * @param keys the object keys
+		 * @return the keys S3 failed to delete
+		 */
+		private List<String> deleteBatch(List<String> keys)
 		{
 			StringBuilder xml = new StringBuilder();
 			xml.append("<Delete><Quiet>true</Quiet>");
@@ -483,7 +523,7 @@ public class AWS extends Storage
 			}
 			xml.append("</Delete>");
 			// S3 refuses a delete request that names no object
-			if( !any ) return;
+			if( !any ) return Collections.emptyList();
 
 			byte[] body = xml.toString().getBytes(StandardCharsets.UTF_8);
 			String md5;
@@ -491,9 +531,11 @@ public class AWS extends Storage
 			catch (Exception e) { throw new RuntimeException("Unable to compute MD5 hash", e); }
 			
 			// the delete subresource is the query "delete=" on the bucket root, and S3 requires the body MD5
-			request("POST", "/", "delete=", body, Data.map()
+			// in quiet mode the answer lists only the keys that were not deleted
+			Data response = request("POST", "/", "delete=", body, Data.map()
 				.put("Content-Type", "application/xml")
 				.put("Content-MD5", md5), 10000);
+			return parseErrorKeys(response.asString());
 		}
 
 		@Override
