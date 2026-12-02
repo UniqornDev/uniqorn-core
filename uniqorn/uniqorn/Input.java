@@ -68,11 +68,27 @@ public class Input
 	
 	public static final Predicate<Data> minSize(final int value)
 	{
-		return (data) -> data.size() >= value;
+		return (data) -> size(data) >= value;
 	}
 	
 	public static final Predicate<Data> maxSize(final int value)
 	{
-		return (data) -> data.size() <= value;
+		return (data) -> size(data) <= value;
+	}
+	
+	/**
+	 * Returns the size of a value: 0 for null, the content length in bytes of a file (its content holds one char
+	 * per byte), otherwise the size {@link Data#size()} gives (the length of a text, the number of elements of a list
+	 * or an object)
+	 * @param data the value
+	 * @return the size
+	 */
+	private static int size(Data data)
+	{
+		if( data == null ) return 0;
+		// a file: same test as isFile
+		if( data.isMap() && data.containsKey("name") && data.containsKey("mime") && data.containsKey("content") )
+			return data.asString("content").length();
+		return data.size();
 	}
 }
