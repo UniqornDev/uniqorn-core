@@ -54,27 +54,27 @@ public class Api extends Entity
 		boolean allowed = false;
 		
 		for( String u : deniedUsers )
-			if( u != null && !u.isBlank() && (user.id().equals(u) || user.name().equalsIgnoreCase(u)) )
+			if( user.id().equals(u) || user.name().equalsIgnoreCase(u) )
 				throw new HttpException(403, "Access denied");
 		
 		for( String u : allowedUsers )
-			if( u != null && !u.isBlank() && (user.id().equals(u) || user.name().equalsIgnoreCase(u)) )
+			if( user.id().equals(u) || user.name().equalsIgnoreCase(u) )
 				allowed = true;
 		
 		for( String role : deniedRoles )
-			if( role != null && !role.isBlank() && user.hasRole(role) )
+			if( user.hasRole(role) )
 				throw new HttpException(403, "Access denied");
 		
 		for( String role : allowedRoles )
-			if( role != null && !role.isBlank() && user.hasRole(role) )
+			if( user.hasRole(role) )
 				allowed = true;
 		
 		for( String group : deniedGroups )
-			if( group != null && !group.isBlank() && user.isMemberOf(group) )
+			if( user.isMemberOf(group) )
 				throw new HttpException(403, "Access denied");
 		
 		for( String group : allowedGroups )
-			if( group != null && !group.isBlank() && user.isMemberOf(group) )
+			if( user.isMemberOf(group) )
 				allowed = true;
 		
 		// allow by default if there is no other allow
