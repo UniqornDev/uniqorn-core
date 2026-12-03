@@ -231,6 +231,7 @@ public class GitSync
 			// create workspace if needed
 			String name = workspaceOf(change.a);
 			Workspace.Type workspace = Registry.of(Workspace.class).get(name);
+			boolean newWorkspace = workspace == null;
 			if( workspace == null )
 			{
 				synchronized(Workspace.class)
@@ -251,12 +252,13 @@ public class GitSync
 			
 			synchronized(Endpoint.class)
 			{
+				Endpoint.Type endpoint = null;
 				try
 				{
 					if( Registry.of(Endpoint.class).size() >= Manager.of(Config.class).get(Api.class, "endpoints").asInt() )
 						throw new Exception("Maximum number of endpoints reached");
 					
-					Endpoint.Type endpoint = Factory.of(Endpoint.class).get(Endpoint.class).create(Data.map().put("parameters", Data.map()
+					endpoint = Factory.of(Endpoint.class).get(Endpoint.class).create(Data.map().put("parameters", Data.map()
 						.put("enabled", true)
 						.put("path", change.a)
 						.put("sha", "0")
@@ -276,6 +278,8 @@ public class GitSync
 				}
 				catch(Exception e)
 				{
+					// a refused or failed create leaves nothing behind: neither its endpoint nor the workspace it created
+					discard(endpoint, workspace, newWorkspace);
 					String reason = reason(e);
 					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", reason).put("info", null) + "\n");
 					human.append(change.a + " - " + reason.replaceAll("\n", " ") + "\n");
@@ -289,6 +293,24 @@ public class GitSync
 		human.append("---------------\n");
 		
 		return out.append(human).toString();
+	}
+	
+	/**
+	 * Removes what a create registered before it failed: the endpoint, and the workspace when the create made it and it
+	 * holds no other endpoint
+	 * @param endpoint the endpoint, or null if it was not created
+	 * @param workspace the workspace of the endpoint
+	 * @param created whether the create made the workspace
+	 */
+	private static void discard(Endpoint.Type endpoint, Workspace.Type workspace, boolean created)
+	{
+		if( endpoint != null )
+		{
+			workspace.removeRelation("endpoints", endpoint);
+			Registry.of(Endpoint.class).remove(endpoint);
+		}
+		if( created && !workspace.relations("endpoints").iterator().hasNext() )
+			Registry.of(Workspace.class).remove(workspace);
 	}
 	
 	/**
@@ -326,8 +348,9 @@ public class GitSync
 			{
 				synchronized(Workspace.class)
 				{
+					// an invalid workspace is skipped: the others are still created
 					if( !Workspace.isName(name) )
-						break;
+						continue;
 					
 					if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
 						break;
@@ -354,9 +377,10 @@ public class GitSync
 				if( Registry.of(Endpoint.class).size() >= Manager.of(Config.class).get(Api.class, "endpoints").asInt() )
 					break;
 				
+				Endpoint.Type endpoint = null;
 				try
 				{
-					Endpoint.Type endpoint = Factory.of(Endpoint.class).get(Endpoint.class).create(Data.map().put("parameters", Data.map()
+					endpoint = Factory.of(Endpoint.class).get(Endpoint.class).create(Data.map().put("parameters", Data.map()
 						.put("enabled", true)
 						.put("path", path)
 						.put("sha", "0")
@@ -369,10 +393,12 @@ public class GitSync
 				}
 				catch(HttpException ex)
 				{
+					discard(endpoint, workspace, false);
 					Manager.of(Logger.class).warning(Endpoint.class, "Recompile of {} failed with {}", path, reason(ex));
 				}
 				catch(Exception e)
 				{
+					discard(endpoint, workspace, false);
 					Manager.of(Logger.class).warning(Endpoint.class, "Recompile of {} failed with {}", path, e);
 				}
 			}
