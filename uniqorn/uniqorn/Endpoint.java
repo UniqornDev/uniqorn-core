@@ -57,7 +57,8 @@ public class Endpoint extends Item<Endpoint.Type>
 		@Internal
 		public AtomicLong counter() { return counter; }
 
-		private Api api = null;
+		// read by the request threads: the compiled api is seen whole once it is set
+		private volatile Api api = null;
 		public Api api() { return api; }
 		public void api(Api api) { this.api = api; }
 
@@ -161,9 +162,11 @@ public class Endpoint extends Item<Endpoint.Type>
 			String previousApiId = ( api != null && api.api() != null ) ? api.api().id() : null;
 			if( api != null )
 				Registry.of(StringUtils.toLowerCase(Api.class)).remove(api.id());
-			api = Registry.of(StringUtils.toLowerCase(Api.class)).get(id);
-			if( previousApiId != null && api != null && api.api() != null )
-				api.api().id(previousApiId);
+			// renamed before it is published: the request threads see it whole
+			Api next = Registry.of(StringUtils.toLowerCase(Api.class)).get(id);
+			if( previousApiId != null && next != null && next.api() != null )
+				next.api().id(previousApiId);
+			api = next;
 
 			// ======================
 			// THEN CLEANUP THE DYNAMIC
