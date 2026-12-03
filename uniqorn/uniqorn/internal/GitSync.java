@@ -2,6 +2,7 @@ package uniqorn.internal;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +31,11 @@ public class GitSync
 {
 	public static final String src = "/src";
 	public static final String www = "/www";
+	
+	/**
+	 * The file that keeps a workspace folder in git, and so the workspace, when it holds no deployed endpoint
+	 */
+	public static final String KEEP = ".gitkeep";
 	public static volatile aeonics.entity.Storage.Type appStorage;
 	
 	/**
@@ -117,10 +123,21 @@ public class GitSync
 			}
 		}
 
+		// the workspaces this push touches, checked once it is applied, and the keep files of the workspace folders
+		Set<String> touched = new HashSet<>();
+		List<Triple<String, byte[], byte[]>> keeps = new ArrayList<>();
 		changes.removeIf(change ->
 		{
 			// a file outside the src and www folders is never processed, and not reported
 			if( !change.a.startsWith(src + "/") ) return true;
+			// the keep file of a workspace folder
+			if( change.a.endsWith("/" + KEEP) && change.a.indexOf('/', src.length() + 1) == change.a.lastIndexOf('/')
+				&& Workspace.isName(workspaceOf(change.a)) )
+			{
+				keeps.add(change);
+				touched.add(workspaceOf(change.a));
+				return true;
+			}
 			// file path must be "/src/[workspace name]/[file name].java"
 			if( !change.a.endsWith(".java") )
 			{
@@ -148,6 +165,7 @@ public class GitSync
 				ignored.a++;
 				return true;
 			}
+			touched.add(workspaceOf(change.a));
 			return false;
 		});
 		
@@ -231,7 +249,6 @@ public class GitSync
 			// create workspace if needed
 			String name = workspaceOf(change.a);
 			Workspace.Type workspace = Registry.of(Workspace.class).get(name);
-			boolean newWorkspace = workspace == null;
 			if( workspace == null )
 			{
 				synchronized(Workspace.class)
@@ -278,15 +295,42 @@ public class GitSync
 				}
 				catch(Exception e)
 				{
-					// a refused or failed create leaves nothing behind: neither its endpoint nor the workspace it created
-					discard(endpoint, workspace, newWorkspace);
+					// a refused or failed create leaves no endpoint behind, nor a workspace that holds nothing else
+					discard(endpoint, workspace);
+					boolean dropped = prune(workspace);
 					String reason = reason(e);
-					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", reason).put("info", null) + "\n");
+					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", reason)
+						.put("info", dropped ? "Workspace " + name + " not kept: no deployed endpoint nor " + KEEP + " file" : null) + "\n");
 					human.append(change.a + " - " + reason.replaceAll("\n", " ") + "\n");
 					error++;
 				}
 			}
 		}
+		
+		// a keep file makes its workspace exist, even without any endpoint
+		for( Triple<String, byte[], byte[]> change : keeps )
+		{
+			if( change.c == null ) continue;
+			String name = workspaceOf(change.a);
+			synchronized(Workspace.class)
+			{
+				if( Registry.of(Workspace.class).get(name) != null ) continue;
+				if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
+				{
+					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", "Maximum number of workspaces reached").put("info", "Could not create workspace " + name) + "\n");
+					human.append(change.a + " - Maximum number of workspaces reached\n");
+					error++;
+					continue;
+				}
+				Factory.of(Workspace.class).get(Workspace.class).create()
+					.name(name)
+					.parameter("prefix", "/" + name);
+			}
+		}
+		
+		// a workspace exists while it holds a deployed endpoint or a keep file
+		for( String name : touched )
+			prune(Registry.of(Workspace.class).get(name));
 		
 		long end = System.currentTimeMillis();
 		human.append("Done: created=" + created + " updated=" + updated + " removed=" + deleted + " ignored=" + ignored.a + " error=" + error + " in " + (end-start) + "ms\n");
@@ -296,21 +340,53 @@ public class GitSync
 	}
 	
 	/**
-	 * Removes what a create registered before it failed: the endpoint, and the workspace when the create made it and it
-	 * holds no other endpoint
+	 * Removes the endpoint a create registered before it failed
 	 * @param endpoint the endpoint, or null if it was not created
 	 * @param workspace the workspace of the endpoint
-	 * @param created whether the create made the workspace
 	 */
-	private static void discard(Endpoint.Type endpoint, Workspace.Type workspace, boolean created)
+	private static void discard(Endpoint.Type endpoint, Workspace.Type workspace)
 	{
-		if( endpoint != null )
+		if( endpoint == null ) return;
+		workspace.removeRelation("endpoints", endpoint);
+		Registry.of(Endpoint.class).remove(endpoint);
+	}
+	
+	/**
+	 * Removes a workspace that holds no deployed endpoint, unless its folder in the repository holds a keep file: a
+	 * workspace exists while it has an endpoint or a keep file, whether it was made by a push or by hand.
+	 * @param workspace the workspace, or null
+	 * @return true if the workspace was removed
+	 */
+	public static boolean prune(Workspace.Type workspace)
+	{
+		if( workspace == null ) return false;
+		synchronized(Workspace.class)
 		{
-			workspace.removeRelation("endpoints", endpoint);
-			Registry.of(Endpoint.class).remove(endpoint);
-		}
-		if( created && !workspace.relations("endpoints").iterator().hasNext() )
+			if( workspace.relations("endpoints").iterator().hasNext() ) return false;
+			GitRepo.Type repo = Registry.of(GitRepo.class).get("uniqorn");
+			if( repo != null && Bare.file(repo.store(), repo.root(), src + "/" + workspace.name() + "/" + KEEP, repo.branch()) != null ) return false;
 			Registry.of(Workspace.class).remove(workspace);
+			return true;
+		}
+	}
+	
+	/**
+	 * Returns the workspace of a name, created if needed
+	 * @param name the workspace name
+	 * @return the workspace, or null if the name is not a valid workspace name or the workspace limit is reached
+	 */
+	private static Workspace.Type workspace(String name)
+	{
+		if( !Workspace.isName(name) ) return null;
+		synchronized(Workspace.class)
+		{
+			Workspace.Type workspace = Registry.of(Workspace.class).get(name);
+			if( workspace != null ) return workspace;
+			if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() ) return null;
+			return Factory.of(Workspace.class).get(Workspace.class).create()
+				.name(name)
+				.parameter("prefix", "/" + name);
+		}
 	}
 	
 	/**
@@ -336,30 +412,13 @@ public class GitSync
 				Registry.of(Workspace.class).remove(workspace);
 		}
 		
-		// third: create workspaces
+		// third: create the workspaces of the folders that hold a keep file, the others are created with their first
+		// deployed endpoint; an invalid workspace is skipped: the others are still created
 		for( String path : all )
 		{
-			if( !path.startsWith(src + "/") || !path.endsWith("/") ) continue;
-			if( path.indexOf('/', 1) != path.lastIndexOf('/', path.length()-2) ) continue;
-			
-			String name = path.substring(path.indexOf('/', 1)+1, path.length()-1);
-			Workspace.Type workspace = Registry.of(Workspace.class).get(name);
-			if( workspace == null )
-			{
-				synchronized(Workspace.class)
-				{
-					// an invalid workspace is skipped: the others are still created
-					if( !Workspace.isName(name) )
-						continue;
-					
-					if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
-						break;
-					
-					workspace = Factory.of(Workspace.class).get(Workspace.class).create()
-						.name(name)
-						.parameter("prefix", "/" + name);
-				}
-			}
+			if( !path.startsWith(src + "/") || !path.endsWith("/" + KEEP) ) continue;
+			if( path.indexOf('/', src.length() + 1) != path.lastIndexOf('/') ) continue;
+			workspace(workspaceOf(path));
 		}
 		
 		// fourth: create endpoints
@@ -369,8 +428,8 @@ public class GitSync
 			if( path.indexOf('/', src.length() + 1) != path.lastIndexOf('/') || hasControlOrFormatCharacter(path) ) continue;
 			if( Registry.of(Endpoint.class).get(e -> e.valueOf("path").asString().equals(path)) != null ) continue;
 			
-			Workspace.Type workspace = Registry.of(Workspace.class).get(workspaceOf(path));
-			if( workspace == null ) continue; // the workspace limit was reached
+			Workspace.Type workspace = workspace(workspaceOf(path));
+			if( workspace == null ) continue; // an invalid workspace name, or the workspace limit was reached
 			
 			synchronized(Endpoint.class)
 			{
@@ -393,16 +452,22 @@ public class GitSync
 				}
 				catch(HttpException ex)
 				{
-					discard(endpoint, workspace, false);
+					discard(endpoint, workspace);
+					prune(workspace);
 					Manager.of(Logger.class).warning(Endpoint.class, "Recompile of {} failed with {}", path, reason(ex));
 				}
 				catch(Exception e)
 				{
-					discard(endpoint, workspace, false);
+					discard(endpoint, workspace);
+					prune(workspace);
 					Manager.of(Logger.class).warning(Endpoint.class, "Recompile of {} failed with {}", path, e);
 				}
 			}
 		}
+		
+		// fifth: a workspace exists while it holds a deployed endpoint or a keep file
+		for( Workspace.Type workspace : Registry.of(Workspace.class).filter(x -> true) )
+			prune(workspace);
 	}
 	
 	/**
