@@ -21,6 +21,9 @@ import aeonics.util.Tuples.Tuple;
  * <p>
  * Stored values are returned auto-cast to the type the caller expects; reading a value as a type it
  * was not stored as throws a {@link ClassCastException}.
+ * <p>
+ * A key may not hold a {@code ':'}: such a key is refused with an {@link IllegalArgumentException}, so that a
+ * key never reaches the entry of another endpoint or of a user.
  */
 public class State
 {
@@ -48,13 +51,27 @@ public class State
 						Manager.of(Logger.class).finest(State.class, "Expired state entry: {}", entry.getKey());
 						i.remove();
 					}
-					else
+					// an entry that never expires does not shorten the delay
+					else if( e.b != Long.MAX_VALUE )
 						next = Math.min(next, e.b + max - now + 1);
 				}
 				
 				return Math.max(next, 1);
 			}
 		});
+	}
+	
+	/**
+	 * Checks a state key given by the caller
+	 * @param key the key, null being the empty key
+	 * @return the key
+	 * @throws IllegalArgumentException if the key holds a ':'
+	 */
+	private static String key(String key)
+	{
+		if( key == null ) return "";
+		if( key.indexOf(':') >= 0 ) throw new IllegalArgumentException("A state key may not hold ':'");
+		return key;
 	}
 	
 	@SuppressWarnings("unchecked")
@@ -82,7 +99,7 @@ public class State
 	 */
 	public static <T> T local(String key, User.Type user)
 	{
-		if( key == null ) key = "";
+		key = key(key);
 		if( user != null ) key = user.id() + ":" + key;
 		return get(api.get() + ":" + key);
 	}
@@ -104,7 +121,7 @@ public class State
 	 */
 	public static <T> T global(String key, User.Type user)
 	{
-		if( key == null ) key = "";
+		key = key(key);
 		if( user != null ) key = user.id() + ":" + key;
 		return get(key);
 	}
@@ -112,7 +129,9 @@ public class State
 	@SuppressWarnings("unchecked")
 	private static <T> T set(String key, Object value, long ttl)
 	{
-		long until = ttl > 0 ? System.currentTimeMillis() + ttl : Long.MAX_VALUE;
+		// a time-to-live beyond the largest time never expires
+		long now = System.currentTimeMillis();
+		long until = ttl > 0 && ttl <= Long.MAX_VALUE - now ? now + ttl : Long.MAX_VALUE;
 		Tuple<Object, Long> previous = store.put(key, Tuple.of(value, until));
 		if( previous == null || previous.b < System.currentTimeMillis() ) return null;
 		else return (T) previous.a;
@@ -158,7 +177,7 @@ public class State
 	 */
 	public static <T> T local(String key, User.Type user, Object value, long ttl)
 	{
-		if( key == null ) key = "";
+		key = key(key);
 		if( user != null ) key = user.id() + ":" + key;
 		return set(api.get() + ":" + key, value, ttl);
 	}
@@ -203,7 +222,7 @@ public class State
 	 */
 	public static <T> T global(String key, User.Type user, Object value, long ttl)
 	{
-		if( key == null ) key = "";
+		key = key(key);
 		if( user != null ) key = user.id() + ":" + key;
 		return set(key, value, ttl);
 	}
