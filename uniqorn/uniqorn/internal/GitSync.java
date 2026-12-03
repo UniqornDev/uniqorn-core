@@ -1,5 +1,7 @@
 package uniqorn.internal;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
@@ -7,6 +9,7 @@ import java.util.Set;
 
 import aeonics.data.Data;
 import aeonics.entity.Registry;
+import aeonics.entity.Storage;
 import aeonics.git.Bare;
 import aeonics.git.GitRepo;
 import aeonics.http.HttpException;
@@ -50,13 +53,20 @@ public class GitSync
 		int error = 0;
 		Single<Integer> ignored = Single.of(0);
 		
-		// handle www static asset files
+		// handle www static asset files, removed from further processing
+		List<Triple<String, byte[], byte[]>> assets = new ArrayList<>();
 		for( Iterator<Triple<String, byte[], byte[]>> i = changes.iterator(); i.hasNext(); )
 		{
 			Triple<String, byte[], byte[]> change = i.next();
 			if( !change.a.startsWith(www + "/") ) continue;
-			i.remove(); // remove from further processing
-			
+			i.remove();
+			assets.add(change);
+		}
+		// removals first, then writes, each in path order, so that a written file may take the name of a removed
+		// file or of a folder the removals leave empty
+		assets.sort(Comparator.comparing((Triple<String, byte[], byte[]> change) -> change.c != null).thenComparing(change -> change.a));
+		for( Triple<String, byte[], byte[]> change : assets )
+		{
 			// the path below www/ is stored as is: it is checked as received, never normalized
 			String relativePath = change.a.substring(www.length() + 1);
 			String invalid = invalidAssetPath(relativePath);
@@ -81,7 +91,7 @@ public class GitSync
 					}
 					else
 					{
-						appStorage.remove(relativePath);
+						removeAsset(appStorage, relativePath);
 						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "removed").put("error", null).put("info", null) + "\n");
 						human.append(change.a + " - removed\n");
 						deleted++;
@@ -419,6 +429,23 @@ public class GitSync
 		for( String segment : path.split("/", -1) )
 			if( segment.isEmpty() || segment.equals(".") || segment.equals("..") ) return "Empty, '.' and '..' path segments are not allowed";
 		return null;
+	}
+	
+	/**
+	 * Removes a static asset from the app storage, and the folders it leaves empty: the storage mirrors the files of
+	 * the repository, which holds no empty folder, so that a file may later take the name of a removed folder.
+	 * @param storage the app storage
+	 * @param asset the path of the asset relative to the www folder
+	 */
+	public static void removeAsset(Storage.Type storage, String asset)
+	{
+		storage.remove(asset);
+		for( int slash = asset.lastIndexOf('/'); slash > 0; slash = asset.lastIndexOf('/', slash - 1) )
+		{
+			String folder = asset.substring(0, slash);
+			if( !storage.list(folder).isEmpty() ) break;
+			storage.remove(folder);
+		}
 	}
 	
 	/**
