@@ -119,13 +119,9 @@ public class GitSync
 
 		changes.removeIf(change ->
 		{
+			// a file outside the src and www folders is never processed, and not reported
+			if( !change.a.startsWith(src + "/") ) return true;
 			// file path must be "/src/[workspace name]/[file name].java"
-			if( !change.a.startsWith("/src/") )
-			{
-				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Not in 'src' folder") + "\n");
-				ignored.a++;
-				return true;
-			}
 			if( !change.a.endsWith(".java") )
 			{
 				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "ignored").put("error", null).put("info", "Not a '.java' file") + "\n");
