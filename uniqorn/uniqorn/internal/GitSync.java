@@ -396,78 +396,82 @@ public class GitSync
 	public static void resync()
 	{
 		GitRepo.Type repo = Registry.of(GitRepo.class).get("uniqorn");
-		List<String> all = Bare.list(repo.store(), repo.root(), null);
-		
-		// first: remove endpoints
-		for( Endpoint.Type endpoint : Registry.of(Endpoint.class).filter(x -> true) )
+		// under the lock of the repository store first, the order a push takes the locks in
+		synchronized( repo.store() )
 		{
-			if( !all.contains(endpoint.valueOf("path").asString()) )
-				Registry.of(Endpoint.class).remove(endpoint);
-		}
+			List<String> all = Bare.list(repo.store(), repo.root(), null);
 		
-		// second: remove workspaces
-		for( Workspace.Type workspace : Registry.of(Workspace.class).filter(x -> true) )
-		{
-			if( !all.contains(src + "/" + workspace.name() + "/") )
-				Registry.of(Workspace.class).remove(workspace);
-		}
-		
-		// third: create the workspaces of the folders that hold a keep file, the others are created with their first
-		// deployed endpoint; an invalid workspace is skipped: the others are still created
-		for( String path : all )
-		{
-			if( !path.startsWith(src + "/") || !path.endsWith("/" + KEEP) ) continue;
-			if( path.indexOf('/', src.length() + 1) != path.lastIndexOf('/') ) continue;
-			workspace(workspaceOf(path));
-		}
-		
-		// fourth: create endpoints
-		for( String path : all )
-		{
-			if( !path.startsWith(src + "/") || !path.endsWith(".java") ) continue;
-			if( path.indexOf('/', src.length() + 1) != path.lastIndexOf('/') || hasControlOrFormatCharacter(path) ) continue;
-			if( Registry.of(Endpoint.class).get(e -> e.valueOf("path").asString().equals(path)) != null ) continue;
-			
-			Workspace.Type workspace = workspace(workspaceOf(path));
-			if( workspace == null ) continue; // an invalid workspace name, or the workspace limit was reached
-			
-			synchronized(Endpoint.class)
+			// first: remove endpoints
+			for( Endpoint.Type endpoint : Registry.of(Endpoint.class).filter(x -> true) )
 			{
-				if( Registry.of(Endpoint.class).size() >= Manager.of(Config.class).get(Api.class, "endpoints").asInt() )
-					break;
+				if( !all.contains(endpoint.valueOf("path").asString()) )
+					Registry.of(Endpoint.class).remove(endpoint);
+			}
+		
+			// second: remove workspaces
+			for( Workspace.Type workspace : Registry.of(Workspace.class).filter(x -> true) )
+			{
+				if( !all.contains(src + "/" + workspace.name() + "/") )
+					Registry.of(Workspace.class).remove(workspace);
+			}
+		
+			// third: create the workspaces of the folders that hold a keep file, the others are created with their first
+			// deployed endpoint; an invalid workspace is skipped: the others are still created
+			for( String path : all )
+			{
+				if( !path.startsWith(src + "/") || !path.endsWith("/" + KEEP) ) continue;
+				if( path.indexOf('/', src.length() + 1) != path.lastIndexOf('/') ) continue;
+				workspace(workspaceOf(path));
+			}
+		
+			// fourth: create endpoints
+			for( String path : all )
+			{
+				if( !path.startsWith(src + "/") || !path.endsWith(".java") ) continue;
+				if( path.indexOf('/', src.length() + 1) != path.lastIndexOf('/') || hasControlOrFormatCharacter(path) ) continue;
+				if( Registry.of(Endpoint.class).get(e -> e.valueOf("path").asString().equals(path)) != null ) continue;
+			
+				Workspace.Type workspace = workspace(workspaceOf(path));
+				if( workspace == null ) continue; // an invalid workspace name, or the workspace limit was reached
+			
+				synchronized(Endpoint.class)
+				{
+					if( Registry.of(Endpoint.class).size() >= Manager.of(Config.class).get(Api.class, "endpoints").asInt() )
+						break;
 				
-				Endpoint.Type endpoint = null;
-				try
-				{
-					endpoint = Factory.of(Endpoint.class).get(Endpoint.class).create(Data.map().put("parameters", Data.map()
-						.put("enabled", true)
-						.put("path", path)
-						.put("sha", "0")
-						))
-						.name("Git endpoint " + path)
-						.<Endpoint.Type>cast();
+					Endpoint.Type endpoint = null;
+					try
+					{
+						endpoint = Factory.of(Endpoint.class).get(Endpoint.class).create(Data.map().put("parameters", Data.map()
+							.put("enabled", true)
+							.put("path", path)
+							.put("sha", "0")
+							))
+							.name("Git endpoint " + path)
+							.<Endpoint.Type>cast();
 					
-					workspace.addRelation("endpoints", endpoint);
-					endpoint.updateHead();
-				}
-				catch(HttpException ex)
-				{
-					discard(endpoint, workspace);
-					prune(workspace);
-					Manager.of(Logger.class).warning(Endpoint.class, "Recompile of {} failed with {}", path, reason(ex));
-				}
-				catch(Exception e)
-				{
-					discard(endpoint, workspace);
-					prune(workspace);
-					Manager.of(Logger.class).warning(Endpoint.class, "Recompile of {} failed with {}", path, e);
+						workspace.addRelation("endpoints", endpoint);
+						endpoint.updateHead();
+					}
+					catch(HttpException ex)
+					{
+						discard(endpoint, workspace);
+						prune(workspace);
+						Manager.of(Logger.class).warning(Endpoint.class, "Recompile of {} failed with {}", path, reason(ex));
+					}
+					catch(Exception e)
+					{
+						discard(endpoint, workspace);
+						prune(workspace);
+						Manager.of(Logger.class).warning(Endpoint.class, "Recompile of {} failed with {}", path, e);
+					}
 				}
 			}
-		}
 		
-		// fifth: a workspace exists while it holds a deployed endpoint or a keep file
-		for( Workspace.Type workspace : Registry.of(Workspace.class).filter(x -> true) )
-			prune(workspace);
+			// fifth: a workspace exists while it holds a deployed endpoint or a keep file
+			for( Workspace.Type workspace : Registry.of(Workspace.class).filter(x -> true) )
+				prune(workspace);
+		}
 	}
 	
 	/**
