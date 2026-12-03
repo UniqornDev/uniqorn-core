@@ -4,7 +4,6 @@ import java.io.Closeable;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 
 import aeonics.data.Data;
 import aeonics.entity.Entity;
@@ -138,9 +137,7 @@ public class Endpoint extends Item<Endpoint.Type>
 			if( jit == null )
 				throw new IllegalStateException("Publishing is not possible at this time");
 
-			// we need to strip the package declaration and prefix the imports
-			String sanitizedCode = IMPORTS + PACKAGE.matcher(code).replaceFirst("");
-			Data request = Data.map().put("code", sanitizedCode);
+			Data request = Data.map().put("code", sanitize(code));
 			// apply the compilation policy configured for this instance, if any
 			String policy = Manager.of(Config.class).get(Api.class, "policy").asString();
 			if( policy != null && !policy.isBlank() ) request.put("policy", policy);
@@ -209,7 +206,72 @@ public class Endpoint extends Item<Endpoint.Type>
 			+ "import aeonics.template.*; import aeonics.util.Functions.*; import java.util.concurrent.atomic.*; "
 			+ "import aeonics.entity.security.*; ";
 
-		public static final Pattern PACKAGE = Pattern.compile("\\bpackage[\\w\\.\\s]*;", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+		/**
+		 * Returns the source handed to the compiler for the code of an endpoint: the imports are prepended on the same
+		 * line, and the package declaration is removed. Every line of the code keeps its number, so that compile errors
+		 * point to the user's own lines.
+		 * @param code the code of the endpoint
+		 * @return the source to compile
+		 */
+		public static String sanitize(String code)
+		{
+			return IMPORTS + withoutPackage(code);
+		}
+		
+		/**
+		 * Removes the package declaration: the case-sensitive keyword {@code package} as the first token of the code,
+		 * after whitespace and comments only, up to its semicolon, comments inside it included. An identifier that
+		 * contains the word, a string literal or a comment is never touched. The declaration is replaced by spaces and
+		 * keeps its line breaks.
+		 * @param code the code
+		 * @return the code without its package declaration
+		 */
+		private static String withoutPackage(String code)
+		{
+			int n = code.length();
+			int start = skip(code, 0);
+			if( start < 0 ) return code;
+			
+			int name = start + "package".length();
+			if( !code.startsWith("package", start) || (name < n && Character.isJavaIdentifierPart(code.charAt(name))) ) return code;
+			int semicolon = name;
+			while( true )
+			{
+				semicolon = skip(code, semicolon);
+				if( semicolon < 0 ) return code;
+				if( semicolon < n && (Character.isJavaIdentifierPart(code.charAt(semicolon)) || code.charAt(semicolon) == '.') ) semicolon++;
+				else break;
+			}
+			if( semicolon >= n || code.charAt(semicolon) != ';' ) return code;
+			
+			StringBuilder out = new StringBuilder(n).append(code, 0, start);
+			for( int i = start; i <= semicolon; i++ )
+			{
+				char c = code.charAt(i);
+				out.append(c == '\n' || c == '\r' ? c : ' ');
+			}
+			return out.append(code, semicolon + 1, n).toString();
+		}
+		
+		/**
+		 * Skips whitespace and comments
+		 * @param code the code
+		 * @param from the position to start from
+		 * @return the position of the next token or the end of the code, or -1 if a comment is not closed
+		 */
+		private static int skip(String code, int from)
+		{
+			int n = code.length();
+			int i = from;
+			while( i < n )
+			{
+				if( Character.isWhitespace(code.charAt(i)) ) i++;
+				else if( code.startsWith("//", i) ) { int end = code.indexOf('\n', i); i = end < 0 ? n : end; }
+				else if( code.startsWith("/*", i) ) { int end = code.indexOf("*/", i + 2); if( end < 0 ) return -1; i = end + 2; }
+				else break;
+			}
+			return i;
+		}
 	}
 
 	protected Class<? extends Endpoint.Type> defaultTarget() { return Endpoint.Type.class; }
