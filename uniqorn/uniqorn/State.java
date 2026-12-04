@@ -19,6 +19,9 @@ import uniqorn.internal.StateStore;
  * <p>
  * A key may not hold a {@code ':'}: such a key is refused with an {@link IllegalArgumentException}, so that a
  * key never reaches the entry of another endpoint or of a user.
+ * <p>
+ * Local state belongs to the endpoint being served: outside an endpoint, on a thread that serves none, it is
+ * refused with an {@link IllegalStateException}.
  */
 public class State
 {
@@ -54,6 +57,7 @@ public class State
 	 * @param <T> the expected value type
 	 * @param key the state entry name
 	 * @return the stored value, or {@code null} if it is absent or has expired
+	 * @throws IllegalStateException if no endpoint is served on the calling thread
 	 */
 	public static <T> T local(String key) { return local(key, (User.Type) null); }
 
@@ -63,9 +67,11 @@ public class State
 	 * @param key the state entry name
 	 * @param user the user the value was stored for, or {@code null} for the entry bound to no user
 	 * @return the stored value, or {@code null} if it is absent or has expired
+	 * @throws IllegalStateException if no endpoint is served on the calling thread
 	 */
 	public static <T> T local(String key, User.Type user)
 	{
+		if( api.get() == null ) throw new IllegalStateException("Local state is only available while an endpoint is served");
 		key = key(key);
 		if( user != null ) key = user.id() + ":" + key;
 		return get(api.get() + ":" + key);
@@ -110,6 +116,7 @@ public class State
 	 * @param key the state entry name
 	 * @param value the value to store
 	 * @return the previous value, or {@code null} if there was none
+	 * @throws IllegalStateException if no endpoint is served on the calling thread
 	 */
 	public static <T> T local(String key, Object value) { return local(key, null, value, -1); }
 
@@ -120,6 +127,7 @@ public class State
 	 * @param value the value to store
 	 * @param ttl the time-to-live in milliseconds after which the value expires, or a non-positive value to never expire
 	 * @return the previous value, or {@code null} if there was none
+	 * @throws IllegalStateException if no endpoint is served on the calling thread
 	 */
 	public static <T> T local(String key, Object value, long ttl) { return local(key, null, value, ttl); }
 
@@ -130,6 +138,7 @@ public class State
 	 * @param user the user to bind the value to, or {@code null} to bind it to no user
 	 * @param value the value to store
 	 * @return the previous value, or {@code null} if there was none
+	 * @throws IllegalStateException if no endpoint is served on the calling thread
 	 */
 	public static <T> T local(String key, User.Type user, Object value) { return local(key, user, value, -1); }
 
@@ -141,9 +150,11 @@ public class State
 	 * @param value the value to store
 	 * @param ttl the time-to-live in milliseconds after which the value expires, or a non-positive value to never expire
 	 * @return the previous value, or {@code null} if there was none
+	 * @throws IllegalStateException if no endpoint is served on the calling thread
 	 */
 	public static <T> T local(String key, User.Type user, Object value, long ttl)
 	{
+		if( api.get() == null ) throw new IllegalStateException("Local state is only available while an endpoint is served");
 		key = key(key);
 		if( user != null ) key = user.id() + ":" + key;
 		return set(api.get() + ":" + key, value, ttl);
