@@ -109,6 +109,9 @@ public class Api extends Entity
 	 * before matching, except that an encoded slash and an encoded percent stay encoded as <code>%2F</code>
 	 * and <code>%25</code>, so a path parameter receives them as is: with the path <code>/items/{id}</code>,
 	 * a request to <code>/items/a%2Fb</code> gives the <code>id</code> value <code>a%2Fb</code>.
+	 * <p>
+	 * An endpoint answers its own method only: a request to its path with another method is a 404, as for a path
+	 * no endpoint declares.
 	 * @param path the path to the endpoint. The path will be prefixed with the global prefix and workspace prefix.
 	 * @param method the HTTP method
 	 */
