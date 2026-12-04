@@ -5,12 +5,14 @@ import aeonics.manager.Config;
 import aeonics.manager.Lifecycle;
 import aeonics.manager.Lifecycle.Phase;
 import aeonics.manager.Manager;
+import aeonics.manager.Timeout;
 import aeonics.template.Factory;
 import aeonics.template.Parameter;
 import uniqorn.Api;
 import uniqorn.Endpoint;
 import uniqorn.Router;
 import uniqorn.Workspace;
+import uniqorn.internal.StateStore;
 import uniqorn.internal.UniqornGitRepo;
 import uniqorn.internal.UniqornMcp;
 
@@ -21,6 +23,13 @@ public class Main extends Plugin
 	public void start()
 	{
 		Lifecycle.on(Phase.LOAD, this::onLoad);
+		Lifecycle.on(Phase.RUN, this::onRun);
+	}
+	
+	private void onRun()
+	{
+		// sweeps the expired entries of the endpoint state
+		Manager.of(Timeout.class).watch(StateStore.tracker);
 	}
 
 	private void onLoad()
