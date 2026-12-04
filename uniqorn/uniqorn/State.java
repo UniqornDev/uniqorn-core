@@ -1,15 +1,10 @@
 package uniqorn;
 
-import java.util.Iterator;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import aeonics.entity.security.User;
-import aeonics.manager.Logger;
-import aeonics.manager.Manager;
-import aeonics.manager.Timeout;
-import aeonics.manager.Timeout.Tracker;
 import aeonics.util.Tuples.Tuple;
+import uniqorn.internal.StateStore;
 
 /**
  * Holds transient in-memory key/value state for endpoints.
@@ -30,36 +25,8 @@ public class State
 	static ThreadLocal<String> api = ThreadLocal.withInitial(() -> null);
 	// the user currently being served on this thread
 	static ThreadLocal<User.Type> user = ThreadLocal.withInitial(() -> null);
-	private static ConcurrentHashMap<String, Tuple<Object, Long>> store = new ConcurrentHashMap<>();
-	
-	static
-	{
-		Manager.of(Timeout.class).watch(new Tracker<Void>("Uniqorn State Timeout Tracker")
-		{
-			private final int max = 60_000; // 1min
-			public long delay()
-			{
-				long now = System.currentTimeMillis();
-				long next = max;
-				Iterator<Map.Entry<String, Tuple<Object, Long>>> i = store.entrySet().iterator();
-				while( i.hasNext() )
-				{
-					Map.Entry<String, Tuple<Object, Long>> entry = i.next(); 
-					Tuple<Object, Long> e = entry.getValue();
-					if( e.b <= (now - max) )
-					{
-						Manager.of(Logger.class).finest(State.class, "Expired state entry: {}", entry.getKey());
-						i.remove();
-					}
-					// an entry that never expires does not shorten the delay
-					else if( e.b != Long.MAX_VALUE )
-						next = Math.min(next, e.b + max - now + 1);
-				}
-				
-				return Math.max(next, 1);
-			}
-		});
-	}
+	// the entries live in the internal store, swept of expired entries by its tracker
+	private static final ConcurrentHashMap<String, Tuple<Object, Long>> store = StateStore.entries;
 	
 	/**
 	 * Checks a state key given by the caller
