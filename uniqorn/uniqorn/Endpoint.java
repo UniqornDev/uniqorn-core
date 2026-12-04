@@ -74,7 +74,7 @@ public class Endpoint extends Item<Endpoint.Type>
 		{
 			if( api != null )
 			{
-				Registry.of(StringUtils.toLowerCase(Api.class)).remove(api.id());
+				Registry.of(StringUtils.toLowerCase(Api.class)).remove(api.internal(false).id());
 				api = null;
 			}
 		}
@@ -161,7 +161,7 @@ public class Endpoint extends Item<Endpoint.Type>
 			// carry the previous compiled endpoint id onto the freshly recompiled one
 			String previousApiId = ( api != null && api.api() != null ) ? api.api().id() : null;
 			if( api != null )
-				Registry.of(StringUtils.toLowerCase(Api.class)).remove(api.id());
+				Registry.of(StringUtils.toLowerCase(Api.class)).remove(api.internal(false).id());
 			// renamed before it is published: the request threads see it whole
 			Api next = Registry.of(StringUtils.toLowerCase(Api.class)).get(id);
 			if( previousApiId != null && next != null && next.api() != null )
