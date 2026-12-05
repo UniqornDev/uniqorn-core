@@ -619,12 +619,31 @@ public class Api extends Entity
 	}
 	
 	/**
-	 * Executes the specified function in the background
+	 * Executes the specified function in the background.
+	 * <p>
+	 * The operation runs in the context of the endpoint that defers it: it reads and writes that endpoint's
+	 * {@link State#local(String) local state}, and a {@link #chain(String) chained} endpoint
+	 * is called as the user that endpoint serves. Deferred outside an endpoint, it runs without one.
 	 * @param operation the function to run
 	 */
 	public static void defer(Runnable operation)
 	{
-		Manager.of(Executor.class).normal(operation).or(e -> 
+		// the context of the calling endpoint, set on the thread that runs the operation
+		final String api = State.api.get();
+		final User.Type user = State.user.get();
+		Manager.of(Executor.class).normal(() ->
+		{
+			final String previousApi = State.api.get();
+			final User.Type previousUser = State.user.get();
+			State.api.set(api);
+			State.user.set(user);
+			try { operation.run(); }
+			finally
+			{
+				State.api.set(previousApi);
+				State.user.set(previousUser);
+			}
+		}).or(e -> 
 		{
 			Manager.of(Logger.class).warning(Api.class, e);
 		});
