@@ -266,7 +266,8 @@ public class Api extends Entity
 	 * @param handler the process function that accepts a JSON object with populated values based on declared {@link #parameter(String)}.
 	 * 		The function should return the endpoint response: a JSON object or list, or a plain value (string, number,
 	 * 		boolean) which is sent as JSON (a string is quoted). Raw content such as a file is returned as a response
-	 * 		object with <code>isHttpResponse</code>, <code>mime</code> and <code>body</code>.
+	 * 		object with <code>isHttpResponse</code>, <code>mime</code> and <code>body</code>: a <code>body</code> string is
+	 * 		sent as octets, one byte per char, unless it holds a char above U+00FF, then as UTF-8.
 	 * @return this
 	 */
 	public Api process(Supplier<Object> handler)
