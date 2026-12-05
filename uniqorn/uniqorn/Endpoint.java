@@ -8,7 +8,6 @@ import java.util.function.Supplier;
 import aeonics.data.Data;
 import aeonics.entity.Entity;
 import aeonics.entity.Registry;
-import aeonics.http.HttpException;
 import aeonics.manager.Config;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
@@ -133,25 +132,23 @@ public class Endpoint extends Item<Endpoint.Type>
 		{
 			// ======================
 			// FIRST COMPILE
-			aeonics.http.Endpoint.Type jit = Registry.of(aeonics.http.Endpoint.class).get((e) -> e != null && e.url() != null && e.url().equals("/api/admin/jit/entity"));
-
-			if( jit == null )
-				throw new IllegalStateException("Publishing is not possible at this time");
-
-			Data request = Data.map().put("code", sanitize(code));
-			// apply the compilation policy configured for this instance, if any
-			String policy = Manager.of(Config.class).get(Api.class, "policy").asString();
-			if( policy != null && !policy.isBlank() ) request.put("policy", policy);
 			Data result = null;
 			try
 			{
+				aeonics.http.Endpoint.Type jit = Registry.of(aeonics.http.Endpoint.class).get((e) -> e != null && e.url() != null && e.url().equals("/api/admin/jit/entity"));
+				if( jit == null )
+					throw new IllegalStateException("Publishing is not possible at this time");
+
+				Data request = Data.map().put("code", sanitize(code));
+				// apply the compilation policy configured for this instance, if any
+				String policy = Manager.of(Config.class).get(Api.class, "policy").asString();
+				if( policy != null && !policy.isBlank() ) request.put("policy", policy);
 				result = jit.<aeonics.http.Endpoint.Rest.Type>cast().process(request);
 			}
-			catch(HttpException e)
+			catch(Exception e)
 			{
-				Manager.of(Logger.class).config(Api.class, "Deploy failure for {} because of {}",
-					valueOf("path").asString(),
-					e.data.get("error").asString("message"));
+				String reason = e.getMessage() != null ? e.getMessage() : e.getClass().getName();
+				Manager.of(Logger.class).config(Api.class, "Deploy failure for {} because of {}", valueOf("path").asString(), reason);
 				throw e;
 			}
 			String id = result.asString("entity_id");
