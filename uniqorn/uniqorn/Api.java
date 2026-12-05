@@ -29,11 +29,17 @@ import aeonics.util.StringUtils;
 
 /**
  * This class is the main API endpoint builder.
+ * <p>
+ * It is configured while the endpoint code is compiled. Once the endpoint serves requests with it, its configuration
+ * is fixed: every method that configures it is refused with an {@link IllegalStateException}.
  */
 public class Api extends Entity
 {
 	private final aeonics.http.Endpoint.Rest.Type api;
 	private final aeonics.http.Endpoint.Template template;
+	
+	/** whether the configuration is fixed: once the api serves requests */
+	private volatile boolean sealed = false;
 	
 	private final Set<String> allowedRoles = new HashSet<>();
 	private final Set<String> allowedGroups = new HashSet<>();
@@ -272,6 +278,7 @@ public class Api extends Entity
 	 */
 	public Api process(Supplier<Object> handler)
 	{
+		requireUnsealed();
 		if( handler == null ) throw new HttpException(422, "The endpoint process function is not valid");
 		process((data, user) -> handler.get());
 		return this;
@@ -286,6 +293,7 @@ public class Api extends Entity
 	 */
 	public Api process(Function<Data, Object> handler)
 	{
+		requireUnsealed();
 		if( handler == null ) throw new HttpException(422, "The endpoint process function is not valid");
 		process((data, user) -> handler.apply(data));
 		return this;
@@ -300,6 +308,7 @@ public class Api extends Entity
 	 */
 	public Api process(BiFunction<Data, User.Type, Object> handler)
 	{
+		requireUnsealed();
 		if( handler == null ) throw new HttpException(422, "The endpoint process function is not valid");
 		
 		final BiFunction<Data, User.Type, Object> wrapper = (data, user) ->
@@ -373,12 +382,28 @@ public class Api extends Entity
 	}
 	
 	/**
+	 * Fixes the configuration of this api: from then on, every method that configures it is refused. The endpoint
+	 * that serves this api seals it right before it serves requests with it.
+	 */
+	void seal() { sealed = true; }
+	
+	/**
+	 * Refuses a configuration change once the api is sealed
+	 * @throws IllegalStateException if the api is sealed
+	 */
+	private void requireUnsealed()
+	{
+		if( sealed ) throw new IllegalStateException("The api configuration is fixed once it serves requests");
+	}
+	
+	/**
 	 * Set the endpoint display name
 	 * @param value the endpoint name
 	 * @return this
 	 */
 	public Api summary(String value)
 	{
+		requireUnsealed();
 		apitemplate().summary(value);
 		return this;
 	}
@@ -390,6 +415,7 @@ public class Api extends Entity
 	 */
 	public Api description(String value)
 	{
+		requireUnsealed();
 		apitemplate().description(value);
 		return this;
 	}
@@ -401,6 +427,7 @@ public class Api extends Entity
 	 */
 	public Api returns(String value)
 	{
+		requireUnsealed();
 		apitemplate().returns(value); 
 		return this;
 	}
@@ -429,6 +456,7 @@ public class Api extends Entity
 	 */
 	public Api allowRole(String ...role)
 	{
+		requireUnsealed();
 		Collections.addAll(allowedRoles, entries(role, "role"));
 		return this;
 	}
@@ -441,6 +469,7 @@ public class Api extends Entity
 	 */
 	public Api allowGroup(String ...group)
 	{
+		requireUnsealed();
 		Collections.addAll(allowedGroups, entries(group, "group"));
 		return this;
 	}
@@ -454,6 +483,7 @@ public class Api extends Entity
 	 */
 	public Api allowUser(String ...user)
 	{
+		requireUnsealed();
 		Collections.addAll(allowedUsers, entries(user, "user"));
 		return this;
 	}
@@ -466,6 +496,7 @@ public class Api extends Entity
 	 */
 	public Api denyRole(String ...role)
 	{
+		requireUnsealed();
 		Collections.addAll(deniedRoles, entries(role, "role"));
 		return this;
 	}
@@ -478,6 +509,7 @@ public class Api extends Entity
 	 */
 	public Api denyGroup(String ...group)
 	{
+		requireUnsealed();
 		Collections.addAll(deniedGroups, entries(group, "group"));
 		return this;
 	}
@@ -491,6 +523,7 @@ public class Api extends Entity
 	 */
 	public Api denyUser(String ...user)
 	{
+		requireUnsealed();
 		Collections.addAll(deniedUsers, entries(user, "user"));
 		return this;
 	}
@@ -502,6 +535,7 @@ public class Api extends Entity
 	 */
 	public Api parameter(String name)
 	{
+		requireUnsealed();
 		return parameter(name, null, null);
 	}
 	
@@ -513,6 +547,7 @@ public class Api extends Entity
 	 */
 	public Api parameter(String name, String description)
 	{
+		requireUnsealed();
 		return parameter(name, description, null);
 	}
 	
@@ -524,6 +559,7 @@ public class Api extends Entity
 	 */
 	public Api parameter(String name, Predicate<Data> validator)
 	{
+		requireUnsealed();
 		return parameter(name, null, validator);
 	}
 	
@@ -536,6 +572,7 @@ public class Api extends Entity
 	 */
 	public Api parameter(String name, String description, Predicate<Data> validator)
 	{
+		requireUnsealed();
 		if( name == null || name.isBlank() ) throw new HttpException(422, "The parameter name is empty");
 		
 		Parameter p = new Parameter(name).optional(true).description(description);
@@ -559,6 +596,7 @@ public class Api extends Entity
 	 */
 	public Api concurrency(int level)
 	{
+		requireUnsealed();
 		return concurrency(level, -1);
 	}
 
@@ -572,6 +610,7 @@ public class Api extends Entity
 	 */
 	public Api concurrency(int level, long maxWaitMillis)
 	{
+		requireUnsealed();
 		concurrency.set(level);
 		concurrencyWait.set(maxWaitMillis);
 		return this;

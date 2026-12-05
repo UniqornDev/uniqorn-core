@@ -163,6 +163,8 @@ public class Endpoint extends Item<Endpoint.Type>
 			Api next = Registry.of(StringUtils.toLowerCase(Api.class)).get(id);
 			if( previousApiId != null && next != null && next.api() != null )
 				next.api().id(previousApiId);
+			// its configuration is fixed before it serves requests
+			if( next != null ) next.seal();
 			api = next;
 
 			// ======================
