@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 import aeonics.data.Data;
 import aeonics.entity.Entity;
 import aeonics.entity.Registry;
+import aeonics.entity.security.User;
 import aeonics.manager.Config;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
@@ -143,7 +144,8 @@ public class Endpoint extends Item<Endpoint.Type>
 				// apply the compilation policy configured for this instance, if any
 				String policy = Manager.of(Config.class).get(Api.class, "policy").asString();
 				if( policy != null && !policy.isBlank() ) request.put("policy", policy);
-				result = jit.<aeonics.http.Endpoint.Rest.Type>cast().process(request);
+				// compiled on behalf of the platform: a request that triggers a deploy logs its own user
+				result = jit.<aeonics.http.Endpoint.Rest.Type>cast().process(request, User.SYSTEM);
 			}
 			catch(Exception e)
 			{
