@@ -17,6 +17,7 @@ import aeonics.http.HttpException;
 import aeonics.manager.Config;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
+import aeonics.manager.Security;
 import aeonics.template.Factory;
 import aeonics.util.Tuples.Single;
 import aeonics.util.Tuples.Triple;
@@ -98,6 +99,7 @@ public class GitSync
 					else
 					{
 						removeAsset(appStorage, relativePath);
+						audit(change.a, "removed");
 						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "removed").put("error", null).put("info", null) + "\n");
 						human.append(change.a + " - removed\n");
 						deleted++;
@@ -109,6 +111,7 @@ public class GitSync
 					boolean exists = appStorage.containsEntry(relativePath);
 					appStorage.put(relativePath, change.c);
 					String status = exists ? "updated" : "created";
+					audit(change.a, status);
 					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", status).put("error", null).put("info", null) + "\n");
 					human.append(change.a + " - " + status + "\n");
 					if( exists ) updated++;
@@ -117,6 +120,7 @@ public class GitSync
 			}
 			catch(Exception e)
 			{
+				audit(change.a, "failed");
 				out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", e.getMessage()).put("info", null) + "\n");
 				human.append(change.a + " - " + Objects.requireNonNullElse(e.getMessage(), "null").replaceAll("\n", " ") + "\n");
 				error++;
@@ -208,6 +212,7 @@ public class GitSync
 				else
 				{
 					Registry.of(Endpoint.class).remove(endpoint);
+					audit(change.a, "removed");
 					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", oldUrl).put("status", "removed").put("error", null).put("info", null) + "\n");
 					deleted++;
 					if( workspace != null ) workspace.removeRelation("endpoints", endpoint);
@@ -226,6 +231,7 @@ public class GitSync
 							(workspace != null ? workspace.valueOf("prefix").asString() : "") + 
 							endpoint.api().api().url();
 						
+						audit(change.a, "updated");
 						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", newUrl).put("status", "updated").put("error", null).put("info", null) + "\n");
 						updated++;
 					}
@@ -233,6 +239,7 @@ public class GitSync
 					{
 						// the head is only updated once the code compiles: the version deployed before, if any, still serves
 						String reason = reason(e);
+						audit(change.a, "failed");
 						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", oldUrl).put("status", "error").put("error", reason).put("info", oldUrl == null ? null : "Previous version preserved") + "\n");
 						human.append(change.a + " - " + reason.replaceAll("\n", " ") + "\n");
 						error++;
@@ -255,6 +262,7 @@ public class GitSync
 				{
 					if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
 					{
+						audit(change.a, "failed");
 						out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", "Maximum number of workspaces reached").put("info", "Could not create workspace " + name) + "\n");
 						human.append(change.a + " - Maximum number of workspaces reached\n");
 						error++;
@@ -290,6 +298,7 @@ public class GitSync
 						(workspace != null ? workspace.valueOf("prefix").asString() : "") + 
 						endpoint.api().api().url();
 					
+					audit(change.a, "created");
 					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", newUrl).put("status", "created").put("error", null).put("info", null) + "\n");
 					created++;
 				}
@@ -299,6 +308,7 @@ public class GitSync
 					discard(endpoint, workspace);
 					boolean dropped = prune(workspace);
 					String reason = reason(e);
+					audit(change.a, "failed");
 					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", reason)
 						.put("info", dropped ? "Workspace " + name + " not kept: no deployed endpoint nor " + KEEP + " file" : null) + "\n");
 					human.append(change.a + " - " + reason.replaceAll("\n", " ") + "\n");
@@ -317,6 +327,7 @@ public class GitSync
 				if( Registry.of(Workspace.class).get(name) != null ) continue;
 				if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
 				{
+					audit(change.a, "failed");
 					out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", "Maximum number of workspaces reached").put("info", "Could not create workspace " + name) + "\n");
 					human.append(change.a + " - Maximum number of workspaces reached\n");
 					error++;
@@ -337,6 +348,17 @@ public class GitSync
 		human.append("---------------\n");
 		
 		return out.append(human).toString();
+	}
+	
+	/**
+	 * Logs the outcome of a pushed file. The change does not name its user: the request that made it logs its user, the
+	 * git endpoint for a push, the panel endpoint for a change made there
+	 * @param path the file path in the repository
+	 * @param outcome the outcome
+	 */
+	private static void audit(String path, String outcome)
+	{
+		Manager.of(Logger.class).audit(Security.class, "Git deploy of {} {}", path, outcome);
 	}
 	
 	/**
