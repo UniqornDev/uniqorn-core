@@ -145,7 +145,7 @@ public class Endpoint extends Item<Endpoint.Type>
 				String policy = Manager.of(Config.class).get(Api.class, "policy").asString();
 				if( policy != null && !policy.isBlank() ) request.put("policy", policy);
 				// compiled on behalf of the platform: a request that triggers a deploy logs its own user
-				result = jit.<aeonics.http.Endpoint.Rest.Type>cast().process(request, User.SYSTEM);
+				result = jit.<aeonics.http.Endpoint.Rest.Type>cast().process(request, User.SYSTEM, null);
 			}
 			catch(Exception e)
 			{
