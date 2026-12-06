@@ -351,7 +351,8 @@ public class GitSync
 	}
 	
 	/**
-	 * Logs the outcome of a pushed file: the push that carries it is logged by the git endpoint, with its user
+	 * Logs the outcome of a pushed file. The change does not name its user: the request that made it logs its user, the
+	 * git endpoint for a push, the panel endpoint for a change made there
 	 * @param path the file path in the repository
 	 * @param outcome the outcome
 	 */
